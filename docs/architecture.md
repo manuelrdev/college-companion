@@ -1,0 +1,120 @@
+# Proposed architecture — macOS first
+
+Status: design proposal, December 5, 2026. No application implementation is included in this batch.
+
+## Core decisions
+
+- Tauri v2 hosts React, TypeScript, Vite, and Tailwind CSS. Rust owns filesystem access, credentials, provider requests, model routing, usage accounting, and indexing.
+- The frontend calls typed domain commands. It cannot supply an arbitrary filesystem path or directly dispatch a provider/model request.
+- Only macOS builds and manual acceptance are in the initial scope. Use the current Apple Silicon Mac as the first development target; Intel macOS support needs a separate build and validation decision.
+- The initial distribution target is a directly distributed macOS app. Local development comes first; signing, hardened runtime, and notarization belong to release readiness. Mac App Store sandboxing is a later distribution decision.
+- A user-selected folder is the vault. Portable files are the source of truth; SQLite is a disposable per-device index.
+- Scope the native file service to selected vault roots. Validate relative paths, symlinks, and file sizes in Rust; do not grant blanket frontend filesystem or shell access.
+- A native credential abstraction uses macOS Keychain now and can gain a Windows backend later. Provider calls and secrets remain outside the webview.
+
+## Exact proposed repository layout
+
+The tree below describes the first implementation target. Currently only README, Git configuration files, and docs exist. Filenames for feature internals may grow as the relevant batch is implemented.
+
+```text
+college-companion/
+├── README.md
+├── .gitignore
+├── .gitattributes
+├── .github/workflows/macos.yml
+├── package.json
+├── pnpm-lock.yaml
+├── tsconfig.json
+├── vite.config.ts
+├── index.html
+├── model-catalog.json
+├── assets/branding/college-companion.svg
+├── scripts/export-icons.mjs
+├── schemas/
+│   ├── model-catalog.schema.json
+│   ├── model-settings.schema.json
+│   ├── profile.schema.json
+│   ├── class.schema.json
+│   ├── proposition.schema.json
+│   ├── reasoning-chain.schema.json
+│   ├── session.schema.json
+│   └── source-ref.schema.json
+├── src/
+│   ├── main.tsx
+│   ├── app/{App.tsx,AppShell.tsx}
+│   ├── components/
+│   ├── features/
+│   │   ├── onboarding/
+│   │   ├── workspace/
+│   │   ├── providers/
+│   │   └── model-setup/
+│   ├── lib/{ipc.ts,contracts.ts}
+│   └── styles/app.css
+├── src-tauri/
+│   ├── Cargo.toml
+│   ├── Cargo.lock
+│   ├── build.rs
+│   ├── tauri.conf.json
+│   ├── capabilities/main.json
+│   ├── icons/
+│   └── src/
+│       ├── main.rs
+│       ├── lib.rs
+│       ├── commands/{mod.rs,profile.rs,vault.rs,providers.rs,models.rs,chat.rs}
+│       ├── domain/
+│       │   ├── mod.rs
+│       │   ├── routing/{mod.rs,heuristics.rs,classifier.rs,policy.rs}
+│       │   ├── vault/{mod.rs,records.rs,paths.rs,revisions.rs}
+│       │   └── memory/{mod.rs,proposition.rs,chain.rs,source.rs}
+│       ├── providers/{mod.rs,openai.rs,anthropic.rs,gemini.rs,compatible.rs}
+│       ├── storage/{mod.rs,settings.rs,credentials.rs,atomic.rs}
+│       ├── platform/{mod.rs,macos.rs}
+│       └── index/{mod.rs,schema.rs,watcher.rs}
+├── tests/
+│   ├── routing/
+│   ├── vault/
+│   └── fixtures/                 # Synthetic material only
+└── docs/
+    ├── project-brief.md
+    ├── architecture.md
+    ├── model-routing.md
+    ├── vault-schema.md
+    └── roadmap.md
+```
+
+The platform module exposes vault picking, persisted access, and credential capabilities. Windows and iOS implementations are deferred. The shared domain layer receives vault handles and relative paths rather than hard-coded iCloud paths.
+
+## Risks and corresponding design choices
+
+| Area | Constraint | Proposed response |
+| --- | --- | --- |
+| macOS iCloud Drive | A selected folder may contain cloud placeholders; files can move, disappear, or be unavailable offline. | Use the system picker, explicit availability/error states, read retries, stable vault IDs, and rescan after resume. Test with real iCloud folders before claiming support. |
+| macOS sandbox | Filesystem scope and persistent access are distinct from holding a path string. | Scope access in Rust; if a sandboxed distribution is chosen, add and test native security-scoped bookmarks. Re-prompt when access expires. |
+| iOS folder access | Tauri's standard dialog plugin currently does not support folder picking on iOS. | Later build a Swift document-picker plugin using security-scoped directory URLs/bookmarks and coordinated file access. Treat this as a separate native milestone. |
+| Windows iCloud | Availability and filesystem behavior differ from macOS. | Later validate pinned/offline files, path rules, atomic replacement, case collisions, and watcher behavior on Windows itself. No Windows support claim now. |
+| Sync conflicts | Plain files avoid a shared SQLite lock but do not resolve concurrent edits. | Immutable record IDs, revision parents, saved prior versions, local atomic writes, conflict preservation, tombstones, and reconciliation. iCloud provides transport, not distributed transactions. |
+| Subscription auth | Sign-in, model entitlement, API access, and billing are separate capabilities. | Start with documented API-key adapters. Enable each subscription Connect flow only after proving the supported integration, app eligibility, model selection, and usage reporting. |
+| Coding classification | Words such as “class,” “function,” “trace,” and “optimize” have non-programming meanings. | Use bounded, contextual signals, a narrow Cheap tie-breaker, sticky thread intent with explicit pivots, and Force Coding. Test known false positives. |
+| Tier enforcement | A badge or frontend preference cannot ensure isolation. | Rust enforces task-to-tier permissions immediately before every outbound call, including retries, extraction, and background jobs. Never silently fail over across tiers. |
+| FFmpeg | Binary size, architecture, signing, cancellation, and build-dependent licensing require deliberate packaging. | Defer to ingestion. Select an audited build and codec set, record its provenance/build flags, package signed sidecars, and test cancellation/large files. |
+| Constellation graph | Continuous simulation, glow, edge density, and labels can overwhelm a webview. | Later prototype Sigma.js/Graphology, worker-based layout, clustering, zoom-dependent labels, bounded effects, and reduced motion. Provide a searchable list as an accessible alternative. Benchmark WKWebView before committing to visual effects. |
+| Local-first privacy | Imported material can still be uploaded for cloud inference. | Show the selected provider and material being sent; only send retrieved/relevant context. Keep offline browsing and editing usable without providers. |
+
+## Provider feasibility
+
+ChatGPT supports plan usage in participating apps, subject to separate authorization and eligibility. That does not establish College Companion as an eligible app or make a ChatGPT session a general API credential. The API-key route remains the dependable initial integration. See [OpenAI's participating-app guidance](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites) and [Plus/API billing distinction](https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus).
+
+The documented Copilot SDK offers subscription-backed authentication, including signed-in users and OAuth apps. Evaluate its runtime/packaging requirements and exact model-selection controls before exposing it as a Coding connection. Keep its tools disabled for tutoring; generating an example must not grant arbitrary local code execution. See [Copilot SDK authentication](https://github.com/microsoft/copilot-sdk/blob/main/docs/auth/authenticate.md).
+
+For Grok, retain the subscription row and management link, but do not infer third-party inference entitlement from a website subscription. Verify an official delegated-access contract before enabling Connect; otherwise offer the xAI API-key path. [Grok product/account documentation](https://docs.grok.com/grok/faq) is distinct from the [API documentation](https://docs.x.ai/).
+
+Model names in the brief are requested recommendations. Each must be matched to a documented provider API ID and tested for the connected account. Display names from an app or subscription are not sufficient evidence of an API ID or supported reasoning setting.
+
+## Technical references
+
+- [Tauri dialog platform support](https://v2.tauri.app/plugin/dialog/) and [persisted scope](https://v2.tauri.app/plugin/persisted-scope/).
+- [Apple directory access and bookmarks](https://developer.apple.com/documentation/uikit/providing-access-to-directories).
+- [Apple: keep iCloud Drive files downloaded on Windows](https://support.apple.com/en-ph/guide/icloud-windows/icw8531ad6b7/icloud).
+- [Tauri macOS signing and notarization](https://v2.tauri.app/distribute/sign/macos/).
+- [FFmpeg license/build guidance](https://ffmpeg.org/legal.html) — packaging review deferred until a build is selected.
+- [Sigma performance guidance](https://www.sigmajs.org/how-to/technical/performance/).

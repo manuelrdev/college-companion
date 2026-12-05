@@ -1,0 +1,141 @@
+# Proposed portable vault and schemas
+
+Status: design proposal. Records use UTF-8, LF line endings, UTC RFC 3339 timestamps, UUID identifiers, and integer schema versions. Folder/display names can change without changing record identity. IDs in the examples are illustrative UUIDs.
+
+## Storage locations
+
+```text
+<user-selected root>/College Companion/
+├── profile.json
+└── <class-folder>/
+    ├── class.json
+    ├── syllabus/
+    ├── chapters/<chapter-folder>/
+    │   ├── sources/
+    │   ├── transcripts/
+    │   └── summary.md
+    ├── sessions/<session-id>.json
+    ├── memory/
+    │   ├── propositions/<proposition-id>.md
+    │   ├── chains/<chain-id>.md
+    │   └── graph-layout.json
+    ├── .history/<record-id>/<revision-id>.<json-or-md>
+    └── conflicts/
+
+<local application support>/
+├── settings.json                 # Chosen roots, local connection IDs, 4 model bindings
+└── usage.sqlite                  # Durable device-local spend ledger
+
+<local application cache>/indexes/<class-id>/
+└── search.sqlite                 # Disposable FTS5/vector/graph projections
+
+macOS Keychain                    # API keys/tokens; no iCloud Keychain sync requested
+```
+
+Paths are resolved by Tauri's OS directory APIs using the eventual bundle identifier, not by hard-coded home paths. Local settings and Keychain entries are never placed in the selected iCloud vault. SQLite database/WAL files never enter the synced vault.
+
+## Shared record envelope
+
+Every authoritative record has `schemaVersion`, `id`, `revisionId`, `parentRevisionIds` (array), `createdAt`, `updatedAt`, and `writerDeviceId` (random installation identifier, not hardware identity). An initial revision has no parents. A merge lists all resolved parent revisions. Logical deletion uses a revision with `deletedAt` so an old device does not resurrect it.
+
+Writes require the caller's expected revision and validate the full record before committing. Stage a temporary file in the same directory, flush, and atomically replace locally; this does not make a multi-file change or cloud update atomic. Keep immutable history and preserve divergent revisions for explicit reconciliation. Ignore staging files during indexing, validate files after quiet periods, and reconcile by ID/revision/hash on startup and filesystem events. A watcher is a hint; a startup/resume rescan is required.
+
+Never silently discard malformed/unknown-version files or conflict copies. Offer repair/recovery, retain originals, and rebuild derived indexes. Backup before schema migrations. Concurrent sync correctness must be demonstrated with independent devices before Windows/iOS are supported.
+
+## Profile and class records
+
+`profile.json` adds `name`, `majorOrCourse`, `academicLevel`, and `learningPreferences` (explanation style, math/code depth, quiz style). The local default folder path belongs in local settings, not the portable profile. Profile revision history is stored under a sibling root `.history/` directory using the same envelope rules.
+
+`class.json` adds `title`, `description`, `chapters`, `sourceManifest`, `schedule`, and optional portable learning overrides. Each chapter has `id`, `title`, `order`, and a vault-relative `folder`. Schedule items use explicit dates/timezones where relevant and retain syllabus provenance. Sources have stable IDs, relative paths or explicitly external URLs, MIME type, content hash, byte count, and a portable archived flag. Per-device download/availability state belongs in the local index, not this shared manifest. Raw media can be marked archived without deleting derived provenance.
+
+## Source reference schema
+
+Source references are structured objects, never unvalidated executable links. They require `sourceId` and a `kind` (file, session, or external), plus a compatible locator. Examples:
+
+```json
+[
+  {
+    "sourceId": "381e2b1a-9e57-4671-b3d0-673768295039",
+    "kind": "file",
+    "relativePath": "chapters/ch01-foundations/sources/notes.pdf",
+    "locator": { "type": "page", "page": 3 }
+  },
+  {
+    "sourceId": "e9cdd888-563b-4e9b-97d8-36beb4a7ef7a",
+    "kind": "file",
+    "relativePath": "chapters/ch01-foundations/sources/lecture.m4a",
+    "locator": { "type": "time", "startMs": 1120000, "endMs": 1145000 }
+  }
+]
+```
+
+Pages are 1-based, timestamps are nonnegative integer milliseconds, and end time must exceed start time. Other locators are `text` (start/end lines and optional quote), `session` (session ID and message ID), and `image-region` (normalized bounds). File references resolve under the current class root; reject traversal, absolute paths, and symlink escapes. External URLs are allowlisted HTTP(S) and opened through a validated native command. Missing/archived sources remain visible with an availability explanation.
+
+## Proposition Markdown schema
+
+One file stores one standalone claim in YAML front matter; the body may elaborate on it. All IDs/references must validate. No mastery, intelligence, ability rating, or learner score is stored on a proposition or graph node.
+
+```markdown
+---
+schemaVersion: 1
+id: "af18be99-d865-4fae-8a03-fc9e94c3a350"
+revisionId: "089d9bc7-30ca-4412-bc94-17038a530659"
+parentRevisionIds: []
+createdAt: "2026-12-05T20:00:00Z"
+updatedAt: "2026-12-05T20:00:00Z"
+writerDeviceId: "a38433f9-4f62-4a14-97cb-88378af41b7d"
+classId: "47bc893c-593f-441d-8620-e3c9495bea65"
+chapterId: "6736d220-a676-449c-9cb6-e3185e05c9c5"
+kind: definition
+claim: "Acceleration is the rate of change of velocity with respect to time."
+tags: [kinematics, acceleration]
+sourceRefs:
+  - sourceId: "381e2b1a-9e57-4671-b3d0-673768295039"
+    kind: file
+    relativePath: "chapters/ch01-foundations/sources/notes.pdf"
+    locator: { type: page, page: 3 }
+---
+This claim distinguishes a change in velocity from velocity itself.
+```
+
+`kind` is one of definition/rule/claim/insight. `claim` is required nonempty text; `sourceRefs` must contain at least one valid source or a session message documenting an explicitly learner-authored claim. Relations live in chain records, so duplicate incoming/outgoing lists cannot drift out of sync.
+
+## Reasoning-chain Markdown schema
+
+```markdown
+---
+schemaVersion: 1
+id: "e568f7c8-5b84-4bbe-8f61-78934da1adfa"
+revisionId: "8b9b590a-a32f-453e-8452-9d9f01d51962"
+parentRevisionIds: []
+createdAt: "2026-12-05T20:01:00Z"
+updatedAt: "2026-12-05T20:01:00Z"
+writerDeviceId: "a38433f9-4f62-4a14-97cb-88378af41b7d"
+classId: "47bc893c-593f-441d-8620-e3c9495bea65"
+title: "Constant velocity implies zero acceleration"
+premiseIds:
+  - "af18be99-d865-4fae-8a03-fc9e94c3a350"
+steps:
+  - id: s1
+    inputIds: ["af18be99-d865-4fae-8a03-fc9e94c3a350"]
+    inference: "For constant velocity, the change in velocity over any nonzero interval is zero."
+    outputPropositionId: "e368ed82-322b-4598-99c7-0c00cd87b036"
+conclusionId: "e368ed82-322b-4598-99c7-0c00cd87b036"
+sourceRefs:
+  - sourceId: "381e2b1a-9e57-4671-b3d0-673768295039"
+    kind: file
+    relativePath: "chapters/ch01-foundations/sources/notes.pdf"
+    locator: { type: page, page: 3 }
+---
+The chain preserves the inference connecting a definition to its consequence.
+```
+
+The conclusion proposition is a separate record, omitted from this illustrative excerpt. A chain has at least one premise, one ordered step, and one conclusion. Each step references existing premise/prior-step propositions, and its output is a proposition ID. Validate that step dependencies are acyclic, the final output matches `conclusionId`, and all propositions belong to this class. Relations may cross chapters. Temporarily missing synced records are marked unresolved for revalidation rather than deleted or invented.
+
+## Sessions, graph layout, and indexing
+
+Session JSON uses the shared envelope plus `classId`, optional `chapterId`, `title`, `learningPhase`, and ordered `messages`. A message has a stable ID, role, text, timestamp, source refs, and, for assistant answers, actual tier/model attribution and usage operation IDs. Student “Think Out Loud” text is a separate learner-supplied field; never label it as a model's private reasoning. Save recoverable streaming drafts locally, then commit complete/partial turns explicitly. Markdown exports are derived from session JSON, not a second writable authority.
+
+`graph-layout.json` contains only view metadata: schema version, cluster IDs/colors, proposition-ID positions, and layout preferences. Knowledge comes from proposition/chain records. Layout loss must not lose learning content.
+
+Phase 1 creates a per-class SQLite FTS5 schema with file hash, record ID, schema version, relative path, and index status. Later hybrid retrieval adds vector embeddings keyed by source hash + chunk + embedding model/version, fused with FTS5 and graph traversal. No cloud embedding uploads are implicit. An embedding model change invalidates the corresponding derived vectors. Cache deletion or index corruption must be recoverable from vault files alone.

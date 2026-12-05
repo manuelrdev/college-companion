@@ -1,0 +1,32 @@
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.p12
+*.key
+
+# JavaScript and Rust build output
+node_modules/
+dist/
+target/
+coverage/
+.vite/
+*.tsbuildinfo
+src-tauri/gen/
+
+# Local runtime data; real vaults should live outside this checkout
+/vaults/
+/local-data/
+/College Companion/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.log
+
+# macOS and editor state
+.DS_Store
+.idea/
+*.swp
