@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Profile",
+  "type": "object",
+  "properties": {
+    "academicLevel": {
+      "$ref": "#/$defs/AcademicLevel"
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "learningPreferences": {
+      "$ref": "#/$defs/LearningPreferences"
+    },
+    "majorOrCourse": {
+      "type": "string",
+      "maxLength": 120,
+      "minLength": 1
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 1
+    },
+    "parentRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "revisionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "maximum": 1,
+      "minimum": 1
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "writerDeviceId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "revisionId",
+    "parentRevisionIds",
+    "createdAt",
+    "updatedAt",
+    "writerDeviceId",
+    "name",
+    "majorOrCourse",
+    "academicLevel",
+    "learningPreferences"
+  ],
+  "$defs": {
+    "AcademicLevel": {
+      "type": "string",
+      "enum": [
+        "freshman",
+        "sophomore",
+        "junior",
+        "senior",
+        "graduate",
+        "self-learner"
+      ]
+    },
+    "Depth": {
+      "type": "string",
+      "enum": [
+        "foundations",
+        "balanced",
+        "in-depth"
+      ]
+    },
+    "ExplanationStyle": {
+      "type": "string",
+      "enum": [
+        "balanced",
+        "step-by-step",
+        "visual",
+        "concise"
+      ]
+    },
+    "LearningPreferences": {
+      "type": "object",
+      "properties": {
+        "depth": {
+          "$ref": "#/$defs/Depth"
+        },
+        "explanationStyle": {
+          "$ref": "#/$defs/ExplanationStyle"
+        },
+        "quizStyle": {
+          "$ref": "#/$defs/QuizStyle"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "explanationStyle",
+        "depth",
+        "quizStyle"
+      ]
+    },
+    "QuizStyle": {
+      "type": "string",
+      "enum": [
+        "mixed",
+        "short-answer",
+        "multiple-choice"
+      ]
+    }
+  }
+}

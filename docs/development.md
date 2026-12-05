@@ -1,0 +1,78 @@
+# Developing the macOS app
+
+## Prerequisites
+
+- macOS with Xcode and its command-line tools.
+- Node 24 and pnpm 11.25.0 (recorded in `package.json`). `.nvmrc` and `.node-version` select Node 24.
+- A current stable Rust toolchain with Cargo, rustfmt, and Clippy. The declared Rust floor is 1.94; the initial build was tested with Rust 1.100.1. Use stable when resolving the locked dependency graph.
+
+Use a normal development Node runtime. The Node embedded in ChatGPT is hardened and cannot load third-party native modules such as the Tauri CLI. On this Mac, Homebrew Node 24 is installed at `/opt/homebrew/opt/node@24/bin`. Rust is installed under `~/.cargo/bin`; shell startup files were not modified.
+
+For this Mac's current tool paths:
+
+```sh
+export PATH="/opt/homebrew/opt/node@24/bin:$HOME/.cargo/bin:$PATH"
+```
+
+## Run and build
+
+```sh
+pnpm install --frozen-lockfile
+pnpm tauri dev
+```
+
+`pnpm dev` alone is a web interface preview. It explicitly disables native folder selection and persistence; use `pnpm tauri dev` for the real application.
+
+```sh
+pnpm tauri build --bundles app
+```
+
+The local optimized build is `src-tauri/target/release/bundle/macos/College Companion.app`. It embeds the frontend and runs without a development server. Local bundles use an ad-hoc signature (`signingIdentity: "-"`); a public release still needs a Developer ID identity and the planned notarization process. No Windows or iOS targets are configured.
+
+## Verification
+
+```sh
+pnpm build
+pnpm test
+cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+cargo test --manifest-path src-tauri/Cargo.toml --locked
+```
+
+The macOS GitHub Actions workflow runs these checks and packages a debug app. Action revisions and application dependencies are pinned by commit or lockfile. Tests use temporary directories and synthetic learner data.
+
+## Portable schemas
+
+The authoritative native record types are in `src-tauri/src/records.rs`. JSON schemas are generated, committed, and checked against those types in Rust tests:
+
+```sh
+cargo run --manifest-path src-tauri/Cargo.toml --example export_schemas
+```
+
+The frontend validates its IPC responses with Zod before rendering. `profile.schema.json` and `class.schema.json` exist now; the other schemas in the architecture proposal will be added with their respective features.
+
+## Icon exports
+
+Edit `assets/branding/college-companion.svg`, then run:
+
+```sh
+pnpm icons
+```
+
+Tauri's icon tooling exports ICNS, ICO, PNG, and mobile icon sets to `src-tauri/icons`. Only the macOS icon set is referenced by the app bundle. The other exported artwork does not configure or implement another platform.
+
+## Storage and recovery
+
+Onboarding creates `College Companion/profile.json` under the selected parent, or reuses an explicitly selected existing library. Selecting an existing profile shows an **Open existing library** action; onboarding never overwrites it. New classes use a readable slug plus a stable ID suffix to avoid folder collisions. The class dialog can select a different parent folder through a native picker.
+
+Machine settings use Tauri's application data directory for `dev.manuelr.college-companion`. Search indexes use the application's cache directory under `indexes/<class-id>/search.sqlite`. Neither is placed in the class vault. No provider credentials are collected in this batch.
+
+Profile updates require the revision that was opened and keep immutable copies in `.history/`. Unsupported versions and malformed records are preserved. Invalid local settings receive a recovery copy before settings can be recreated. Deleted or corrupt search caches rebuild from class metadata; ingestion indexing is still pending. These are local recovery measures, not a completed multi-device merge protocol.
+
+Refresh rescans the default library and registered class folders. Returning focus to the app also refreshes when no dialog/task is active. Continuous file watching, automatic iCloud download coordination, and conflict reconciliation are later work. iCloud Drive is selectable with the native picker; cross-device/offline sync behavior has not yet been qualified.
+
+## Isolated native smoke tests
+
+Build a debug bundle and launch its executable with `COLLEGE_COMPANION_TEST_HOME` pointing to a temporary directory. Debug builds put settings/cache under that directory so a test does not adopt a fake learner profile in the real app. Production builds ignore this variable.
+
+Use the actual native picker to choose a separate test vault folder, complete onboarding, create classes in default/custom locations, edit the profile, quit, and relaunch with the same test home. Verify class folders and `.history` directly. Do not use a browser-only preview as proof of native filesystem behavior.

@@ -2,6 +2,8 @@
 
 Status: design proposal. Records use UTF-8, LF line endings, UTC RFC 3339 timestamps, UUID identifiers, and integer schema versions. Folder/display names can change without changing record identity. IDs in the examples are illustrative UUIDs.
 
+Batch 1 implements profile/class records and local revision history. Their exact current shapes are published in `schemas/profile.schema.json` and `schemas/class.schema.json`. Proposition/chain/session schemas, media ingestion, watcher reconciliation, distributed merge/tombstones, and cross-device behavior remain planned below.
+
 ## Storage locations
 
 ```text

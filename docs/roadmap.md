@@ -1,6 +1,6 @@
 # macOS-first delivery plan
 
-Status: proposed scope and acceptance criteria. The owner explicitly defers Windows until the macOS version is stable and does everything required. iOS remains a later companion target.
+Status: Batch 1 is implemented and validated locally; subsequent batches remain planned. See [Batch 1 evidence and scope limits](batch-1-validation.md). The owner explicitly defers Windows until the macOS version is stable and does everything required. iOS remains a later companion target.
 
 ## Phase 1 dependencies
 
@@ -83,6 +83,8 @@ Windows starts with native vault/credential adapters, filesystem differences, iC
 
 iOS follows as a separate native milestone: Swift directory picker, security-scoped bookmark persistence, coordinated iCloud file access, touch-friendly graph, voice capture, and background/foreground reconciliation. Tauri's desktop folder picker does not automatically provide this functionality.
 
-## Local environment observed on December 5, 2026
+## Local environment before Batch 1 on December 5, 2026
 
 This workspace began empty. GitHub CLI is authenticated as `manuelrdev`; Xcode and its command-line toolchain are installed. Node v24.22.3 and pnpm v11.25.0 are available. `rustc`, `cargo`, and `npm` are not on PATH. No toolchains were installed during the design/repository batch. Use pnpm; install/check Rust as the first approved setup step.
+
+Batch 1 installed the Rust toolchain and Homebrew Node 24. Current setup instructions are in [development.md](development.md).

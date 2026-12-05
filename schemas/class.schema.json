@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ClassRecord",
+  "type": "object",
+  "properties": {
+    "accent": {
+      "$ref": "#/$defs/Accent"
+    },
+    "chapters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Chapter"
+      }
+    },
+    "courseCode": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "parentRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "revisionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "schedule": {
+      "type": "array",
+      "items": true
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "maximum": 1,
+      "minimum": 1
+    },
+    "sourceManifest": {
+      "type": "array",
+      "items": true
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "writerDeviceId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "revisionId",
+    "parentRevisionIds",
+    "createdAt",
+    "updatedAt",
+    "writerDeviceId",
+    "title",
+    "courseCode",
+    "description",
+    "accent",
+    "chapters",
+    "sourceManifest",
+    "schedule"
+  ],
+  "$defs": {
+    "Accent": {
+      "type": "string",
+      "enum": [
+        "indigo",
+        "sage",
+        "amber",
+        "rose"
+      ]
+    },
+    "Chapter": {
+      "type": "object",
+      "properties": {
+        "folder": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "order": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "order",
+        "folder"
+      ]
+    }
+  }
+}

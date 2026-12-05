@@ -1,6 +1,6 @@
 # Proposed architecture — macOS first
 
-Status: design proposal, December 5, 2026. No application implementation is included in this batch.
+Architecture baseline: December 5, 2026. The macOS foundation is now implemented; provider/routing, ingestion, and graph sections remain the target design. See [current delivery and validation](batch-1-validation.md).
 
 ## Core decisions
 
@@ -14,7 +14,7 @@ Status: design proposal, December 5, 2026. No application implementation is incl
 
 ## Exact proposed repository layout
 
-The tree below describes the first implementation target. Currently only README, Git configuration files, and docs exist. Filenames for feature internals may grow as the relevant batch is implemented.
+The tree below describes the complete Phase 1 implementation target. Batch 1 uses small native modules (`records.rs`, `vault.rs`, `storage.rs`, `index.rs`, `error.rs`, and command registration in `lib.rs`); the proposed domain/provider subdirectories will be introduced as those features are built. Files such as the model catalog and future memory schemas are not present yet.
 
 ```text
 college-companion/
