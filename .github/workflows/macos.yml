@@ -1,4 +1,4 @@
-name: macOS foundation
+name: macOS validation
 
 on:
   push:

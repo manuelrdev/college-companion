@@ -1,6 +1,6 @@
 # Proposed architecture — macOS first
 
-Architecture baseline: December 5, 2026. The macOS foundation is now implemented; provider/routing, ingestion, and graph sections remain the target design. See [current delivery and validation](batch-1-validation.md).
+Architecture baseline: December 5, 2026. The macOS foundation, provider hub, four-tier setup, text chats, routing, and usage ledger are implemented. Ingestion and graph sections remain the target design. See [AI delivery and validation](ai-chats.md) and [foundation validation](batch-1-validation.md).
 
 ## Core decisions
 
@@ -14,7 +14,7 @@ Architecture baseline: December 5, 2026. The macOS foundation is now implemented
 
 ## Exact proposed repository layout
 
-The tree below describes the complete Phase 1 implementation target. Batch 1 uses small native modules (`records.rs`, `vault.rs`, `storage.rs`, `index.rs`, `error.rs`, and command registration in `lib.rs`); the proposed domain/provider subdirectories will be introduced as those features are built. Files such as the model catalog and future memory schemas are not present yet.
+The tree below describes the complete Phase 1 implementation target, not the exact current layout. The current native modules are `records.rs`, `vault.rs`, `storage.rs`, `index.rs`, `error.rs`, `lib.rs`, and `ai/{mod,types,credentials,provider,routing,ledger,sessions}.rs`. The frontend adds `features/providers/ProviderHub.tsx` and `features/chat/`. The root model catalog and profile/class/session/model/AI schemas exist; memory/source schemas remain planned.
 
 ```text
 college-companion/
@@ -106,7 +106,7 @@ ChatGPT supports plan usage in participating apps, subject to separate authoriza
 
 The documented Copilot SDK offers subscription-backed authentication, including signed-in users and OAuth apps. Evaluate its runtime/packaging requirements and exact model-selection controls before exposing it as a Coding connection. Keep its tools disabled for tutoring; generating an example must not grant arbitrary local code execution. See [Copilot SDK authentication](https://github.com/microsoft/copilot-sdk/blob/main/docs/auth/authenticate.md).
 
-For Grok, retain the subscription row and management link, but do not infer third-party inference entitlement from a website subscription. Verify an official delegated-access contract before enabling Connect; otherwise offer the xAI API-key path. [Grok product/account documentation](https://docs.grok.com/grok/faq) is distinct from the [API documentation](https://docs.x.ai/).
+The owner selected Google Gemini in place of Grok. The Gemini subscription row links to account management and the Google Gemini API-key flow; it does not claim subscription-backed inference. The implemented Gemini adapter uses native model discovery and streaming generation. ChatGPT also links to its API-key route; GitHub Copilot is explicitly unavailable until a supported integration is implemented. See [Gemini API documentation](https://ai.google.dev/gemini-api/docs).
 
 Model names in the brief are requested recommendations. Each must be matched to a documented provider API ID and tested for the connected account. Display names from an app or subscription are not sufficient evidence of an API ID or supported reasoning setting.
 

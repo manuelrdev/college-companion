@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ModelSettings",
+  "type": "object",
+  "properties": {
+    "cheap": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Binding"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "coding": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Binding"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "strong": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Binding"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "vision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Binding"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "Binding": {
+      "type": "object",
+      "properties": {
+        "connectionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "modelId": {
+          "type": "string"
+        },
+        "reasoningEffort": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "connectionId",
+        "modelId"
+      ]
+    }
+  }
+}

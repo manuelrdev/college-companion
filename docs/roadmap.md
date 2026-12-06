@@ -1,6 +1,6 @@
 # macOS-first delivery plan
 
-Status: Batch 1 is implemented and validated locally; subsequent batches remain planned. See [Batch 1 evidence and scope limits](batch-1-validation.md). The owner explicitly defers Windows until the macOS version is stable and does everything required. iOS remains a later companion target.
+Status: Batch 1 and text-chat portions of Batches 2–3 are implemented. Local protocol tests and native Gemini fixture walkthroughs pass; live account inference/Keychain acceptance remains for the owner's connection. Vision ingestion is still planned. See [AI evidence and scope limits](ai-chats.md) and [Batch 1 validation](batch-1-validation.md). Windows remains deferred until macOS is stable and meets the owner's needs; iOS follows later.
 
 ## Phase 1 dependencies
 
@@ -15,7 +15,7 @@ Use pnpm for JavaScript tooling and Cargo for Rust. Resolve compatible stable re
 | Native runtime | `tauri` v2, `tauri-build`, `tauri-plugin-dialog` | Native shell, folder picker, build integration |
 | Serialization | `serde`, `serde_json`, `serde_yaml_ng`, `jsonschema` | Portable JSON/YAML, schema validation, typed task enums |
 | Identity/time | `uuid` with v4/serde; `chrono` with serde | Stable record and revision IDs; UTC timestamps |
-| Native credentials | `keyring` with the compatible macOS credential backend | Native Keychain via a Rust-only abstraction |
+| Native credentials | `security-framework` on macOS; `zeroize` | Native Keychain via a Rust-only abstraction |
 | Provider transport | `reqwest` with rustls/json/stream; `tokio`; `futures-util` | Requests, bounded streaming, cancellation and deadlines |
 | Storage/index | `rusqlite` with bundled SQLite; `sha2`; `tempfile` | FTS5 index, content hashes, same-directory staged writes |
 | Watch/reconcile | `notify`, `notify-debouncer-full`, `walkdir` | Incremental change hints plus full reconciliation scans |
@@ -41,7 +41,7 @@ Acceptance: the app launches on this Mac; onboarding survives restart; a class c
 ## Batch 2 — provider hub and four-tier setup
 
 - Add API-key connections through Rust and Keychain. Build provider adapters in small vertical slices (OpenAI first, then Anthropic/Gemini and documented compatible services); list adapter availability accurately.
-- Add ChatGPT, Copilot, and Grok subscription rows with management links and explicit supported/unavailable connection states. A row does not claim an implemented OAuth integration. Prove each supported subscription flow separately before enabling it.
+- Add ChatGPT, GitHub Copilot, and Google Gemini subscription rows with management links and explicit supported/unavailable connection states. Gemini supersedes Grok in the original brief. Current connections use API keys; no subscription OAuth flow is claimed.
 - Validate model catalog entries and connected-account access. Build recommended groups/strength tags, four required assignments, model-specific reasoning options, and atomic Save models.
 - Enforce the setup gate in native commands and UI. Redact keys from events, errors, settings, logs, and fixtures.
 

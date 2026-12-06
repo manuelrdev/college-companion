@@ -43,13 +43,13 @@ The macOS GitHub Actions workflow runs these checks and packages a debug app. Ac
 
 ## Portable schemas
 
-The authoritative native record types are in `src-tauri/src/records.rs`. JSON schemas are generated, committed, and checked against those types in Rust tests:
+The authoritative native types are in `src-tauri/src/records.rs` and `src-tauri/src/ai/types.rs`. JSON schemas are generated, committed, and checked against those types in Rust tests:
 
 ```sh
 cargo run --manifest-path src-tauri/Cargo.toml --example export_schemas
 ```
 
-The frontend validates its IPC responses with Zod before rendering. `profile.schema.json` and `class.schema.json` exist now; the other schemas in the architecture proposal will be added with their respective features.
+The frontend validates IPC responses with Zod before rendering. Published schemas cover profile, class, session, model catalog, model settings, and AI settings. Proposition, chain, and source schemas arrive with ingestion/memory.
 
 ## Icon exports
 
@@ -65,7 +65,7 @@ Tauri's icon tooling exports ICNS, ICO, PNG, and mobile icon sets to `src-tauri/
 
 Onboarding creates `College Companion/profile.json` under the selected parent, or reuses an explicitly selected existing library. Selecting an existing profile shows an **Open existing library** action; onboarding never overwrites it. New classes use a readable slug plus a stable ID suffix to avoid folder collisions. The class dialog can select a different parent folder through a native picker.
 
-Machine settings use Tauri's application data directory for `dev.manuelr.college-companion`. Search indexes use the application's cache directory under `indexes/<class-id>/search.sqlite`. Neither is placed in the class vault. No provider credentials are collected in this batch.
+Machine settings use Tauri's application data directory for `dev.manuelr.college-companion`. `ai-settings.json`, `usage.sqlite`, optional `model-catalog.json`, and stream checkpoints live there. Search indexes use the application's cache directory under `indexes/<class-id>/search.sqlite`. API keys are stored separately in macOS Keychain; neither keys nor SQLite files enter the class vault.
 
 Profile updates require the revision that was opened and keep immutable copies in `.history/`. Unsupported versions and malformed records are preserved. Invalid local settings receive a recovery copy before settings can be recreated. Deleted or corrupt search caches rebuild from class metadata; ingestion indexing is still pending. These are local recovery measures, not a completed multi-device merge protocol.
 
@@ -76,3 +76,11 @@ Refresh rescans the default library and registered class folders. Returning focu
 Build a debug bundle and launch its executable with `COLLEGE_COMPANION_TEST_HOME` pointing to a temporary directory. Debug builds put settings/cache under that directory so a test does not adopt a fake learner profile in the real app. Production builds ignore this variable.
 
 Use the actual native picker to choose a separate test vault folder, complete onboarding, create classes in default/custom locations, edit the profile, quit, and relaunch with the same test home. Verify class folders and `.history` directly. Do not use a browser-only preview as proof of native filesystem behavior.
+
+For AI UI testing, run `node scripts/mock-ai-server.mjs`, then launch a separate debug bundle with both `COLLEGE_COMPANION_TEST_HOME` and `COLLEGE_COMPANION_TEST_API` (the loopback URL printed by the server). Build the separate app with:
+
+```sh
+pnpm tauri build --debug --bundles app --config '{"identifier":"dev.manuelr.college-companion.testing","productName":"College Companion Test"}'
+```
+
+Test mode uses in-memory synthetic keys, a visible fixture banner, and a bounded loopback-only endpoint. Enter a synthetic key such as `fixture-test-key`. It deliberately forgets keys when the test process exits. Include `slow response` in a question to exercise Stop, or `rate limit test` to exercise HTTP 429 handling. Production builds ignore both test environment variables and use official provider endpoints and Keychain. Never enter real credentials into the fixture app. Rust integration tests independently run all three provider protocols against temporary HTTP fixtures.

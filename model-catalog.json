@@ -1,0 +1,285 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": "2026-12-05.1",
+  "models": [
+    {
+      "id": "openai:gpt-6.2-astra",
+      "provider": "openai",
+      "apiId": "gpt-6.2-astra",
+      "name": "GPT-6.2 Astra",
+      "recommendedTiers": [
+        "strong",
+        "coding"
+      ],
+      "strengths": [
+        "deep reasoning",
+        "synthesis"
+      ],
+      "vision": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "pricing": null,
+      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-6.2-astra"
+    },
+    {
+      "id": "openai:gpt-6.2-sol",
+      "provider": "openai",
+      "apiId": "gpt-6.2-sol",
+      "name": "GPT-6.2 Sol",
+      "recommendedTiers": [
+        "strong",
+        "coding"
+      ],
+      "strengths": [
+        "teaching",
+        "code"
+      ],
+      "vision": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "pricing": {
+        "input": 2.0,
+        "cachedInput": 0.1,
+        "cacheWrite": 2.5,
+        "output": 10.0
+      },
+      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-6.2-sol"
+    },
+    {
+      "id": "openai:gpt-6-luna",
+      "provider": "openai",
+      "apiId": "gpt-6-luna",
+      "name": "GPT-6 Luna",
+      "recommendedTiers": [
+        "cheap"
+      ],
+      "strengths": [
+        "efficient",
+        "classification"
+      ],
+      "vision": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "pricing": {
+        "input": 0.1,
+        "cachedInput": 0.01,
+        "cacheWrite": 0.125,
+        "output": 0.5
+      },
+      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-6-luna"
+    },
+    {
+      "id": "openai:gpt-6.1-terra",
+      "provider": "openai",
+      "apiId": "gpt-6.1-terra",
+      "name": "GPT-6.1 Terra",
+      "recommendedTiers": [
+        "vision"
+      ],
+      "strengths": [
+        "visual reading",
+        "fast"
+      ],
+      "vision": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "pricing": {
+        "input": 1.0,
+        "cachedInput": 0.05,
+        "cacheWrite": 1.25,
+        "output": 5.0
+      },
+      "documentationUrl": "https://developers.openai.com/api/docs/models/gpt-6.1-terra"
+    },
+    {
+      "id": "anthropic:claude-opus-5-5",
+      "provider": "anthropic",
+      "apiId": "claude-opus-5-5",
+      "name": "Claude Opus 5.5",
+      "recommendedTiers": [
+        "strong",
+        "coding"
+      ],
+      "strengths": [
+        "reasoning",
+        "code"
+      ],
+      "vision": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "pricing": null,
+      "documentationUrl": "https://platform.claude.com/docs/en/models/overview"
+    },
+    {
+      "id": "anthropic:claude-fable-5-2",
+      "provider": "anthropic",
+      "apiId": "claude-fable-5-2",
+      "name": "Claude Fable 5.2",
+      "recommendedTiers": [
+        "strong"
+      ],
+      "strengths": [
+        "deep reasoning",
+        "synthesis"
+      ],
+      "vision": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "pricing": null,
+      "documentationUrl": "https://platform.claude.com/docs/en/models/overview"
+    },
+    {
+      "id": "anthropic:claude-sonnet-5-5",
+      "provider": "anthropic",
+      "apiId": "claude-sonnet-5-5",
+      "name": "Claude Sonnet 5.5",
+      "recommendedTiers": [
+        "coding"
+      ],
+      "strengths": [
+        "code",
+        "balanced"
+      ],
+      "vision": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "pricing": null,
+      "documentationUrl": "https://platform.claude.com/docs/en/models/overview"
+    },
+    {
+      "id": "anthropic:claude-haiku-5-5",
+      "provider": "anthropic",
+      "apiId": "claude-haiku-5-5",
+      "name": "Claude Haiku 5.5",
+      "recommendedTiers": [
+        "cheap"
+      ],
+      "strengths": [
+        "efficient",
+        "extraction"
+      ],
+      "vision": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "pricing": null,
+      "documentationUrl": "https://platform.claude.com/docs/en/models/overview"
+    },
+    {
+      "id": "gemini:gemini-4-carbon",
+      "provider": "gemini",
+      "apiId": "gemini-4-carbon",
+      "name": "Gemini 4 Carbon",
+      "recommendedTiers": [
+        "strong",
+        "coding"
+      ],
+      "strengths": [
+        "reasoning",
+        "multimodal"
+      ],
+      "vision": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "pricing": {
+        "input": 4,
+        "cachedInput": 0.2,
+        "cacheWrite": 0,
+        "output": 20
+      },
+      "documentationUrl": "https://aistudio.google.com/docs/models/gemini-4-carbon"
+    },
+    {
+      "id": "gemini:gemini-4-neon",
+      "provider": "gemini",
+      "apiId": "gemini-4-neon",
+      "name": "Gemini 4 Neon",
+      "recommendedTiers": [
+        "strong",
+        "vision",
+        "coding"
+      ],
+      "strengths": [
+        "fast",
+        "multimodal"
+      ],
+      "vision": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "pricing": {
+        "input": 3,
+        "cachedInput": 0.15,
+        "cacheWrite": 0,
+        "output": 15
+      },
+      "documentationUrl": "https://aistudio.google.com/docs/models/gemini-4-neon"
+    },
+    {
+      "id": "gemini:gemini-4-hydrogen",
+      "provider": "gemini",
+      "apiId": "gemini-4-hydrogen",
+      "name": "Gemini 4 Hydrogen",
+      "recommendedTiers": [
+        "cheap",
+        "vision"
+      ],
+      "strengths": [
+        "efficient",
+        "multimodal"
+      ],
+      "vision": true,
+      "efforts": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "pricing": {
+        "input": 1.5,
+        "cachedInput": 0.075,
+        "cacheWrite": 0,
+        "output": 7.5
+      },
+      "documentationUrl": "https://aistudio.google.com/docs/models/gemini-4-hydrogen"
+    }
+  ]
+}

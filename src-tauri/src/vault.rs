@@ -88,6 +88,22 @@ pub struct VaultService {
 }
 
 impl VaultService {
+    pub fn chat_context(&self, class_id: Uuid) -> Result<(PathBuf, Profile, ClassRecord, Uuid)> {
+        let path = self.class_path(class_id)?;
+        let root = self.require_root()?;
+        let profile = self.read_profile(&root)?.ok_or_else(|| {
+            AppError::new(
+                "missing_profile",
+                "Reopen your learner profile before chatting.",
+            )
+        })?;
+        Ok((
+            path.clone(),
+            profile,
+            Self::load_class(&path)?,
+            self.settings.device_id,
+        ))
+    }
     pub fn new(support: PathBuf, cache: PathBuf) -> Result<Self> {
         fs::create_dir_all(&support)?;
         fs::create_dir_all(&cache)?;

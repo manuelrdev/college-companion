@@ -2,7 +2,7 @@
 
 Status: design proposal. Records use UTF-8, LF line endings, UTC RFC 3339 timestamps, UUID identifiers, and integer schema versions. Folder/display names can change without changing record identity. IDs in the examples are illustrative UUIDs.
 
-Batch 1 implements profile/class records and local revision history. Their exact current shapes are published in `schemas/profile.schema.json` and `schemas/class.schema.json`. Proposition/chain/session schemas, media ingestion, watcher reconciliation, distributed merge/tombstones, and cross-device behavior remain planned below.
+Profile, class, and chat session records with local revision history are implemented. Their exact shapes are published in `schemas/profile.schema.json`, `schemas/class.schema.json`, and `schemas/session.schema.json`. AI settings/catalog schemas are also published. Proposition/chain schemas, media ingestion, watcher reconciliation, distributed merge/tombstones, and cross-device behavior remain planned below; later sections describe that target.
 
 ## Storage locations
 
@@ -25,7 +25,10 @@ Batch 1 implements profile/class records and local revision history. Their exact
     └── conflicts/
 
 <local application support>/
-├── settings.json                 # Chosen roots, local connection IDs, 4 model bindings
+├── settings.json                 # Chosen roots and local device ID
+├── ai-settings.json              # Connection references and four model bindings, no keys
+├── model-catalog.json            # Optional validated local override
+├── drafts/<class-id>/<session-id>.json # Periodic stream recovery checkpoints
 └── usage.sqlite                  # Durable device-local spend ledger
 
 <local application cache>/indexes/<class-id>/
@@ -136,7 +139,7 @@ The conclusion proposition is a separate record, omitted from this illustrative 
 
 ## Sessions, graph layout, and indexing
 
-Session JSON uses the shared envelope plus `classId`, optional `chapterId`, `title`, `learningPhase`, and ordered `messages`. A message has a stable ID, role, text, timestamp, source refs, and, for assistant answers, actual tier/model attribution and usage operation IDs. Student “Think Out Loud” text is a separate learner-supplied field; never label it as a model's private reasoning. Save recoverable streaming drafts locally, then commit complete/partial turns explicitly. Markdown exports are derived from session JSON, not a second writable authority.
+Current session JSON uses the shared envelope plus `classId`, `title`, nullable routing `intent`, and ordered `messages`. Messages contain stable IDs, role, content, timestamp, request ID, status, optional learner `thinkOutLoud`, actual tier/model attribution, usage operation IDs, usage, estimate, and error details. Recoverable streaming checkpoints stay local; complete/partial turns commit with revision checks. Chapter/phase/source references and Markdown export remain planned. Any future export will be derived from session JSON.
 
 `graph-layout.json` contains only view metadata: schema version, cluster IDs/colors, proposition-ID positions, and layout preferences. Knowledge comes from proposition/chain records. Layout loss must not lose learning content.
 

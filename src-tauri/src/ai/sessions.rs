@@ -1,0 +1,341 @@
+use super::types::*;
+use crate::{
+    error::{AppError, Result},
+    storage::{atomic_json, read_json, safe_join, write_revision},
+};
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
+use uuid::Uuid;
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Draft {
+    schema_version: u32,
+    base_revision: Uuid,
+    message: ChatMessage,
+}
+pub fn load(root: &Path, id: Uuid, class: Uuid) -> Result<Session> {
+    let value: Session = read_json(&safe_join(root, &format!("sessions/{id}.json"))?)?;
+    value.validate()?;
+    if value.id != id || value.class_id != class {
+        return Err(AppError::new(
+            "invalid_session",
+            "This session does not belong to the selected class.",
+        ));
+    }
+    Ok(value)
+}
+pub fn save(root: &Path, session: &mut Session, expected: Option<Uuid>) -> Result<()> {
+    session.parent_revision_ids = expected.into_iter().collect();
+    session.revision_id = Uuid::new_v4();
+    session.updated_at = Utc::now();
+    let folder = safe_join(root, "sessions")?;
+    fs::create_dir_all(folder)?;
+    write_revision(
+        root,
+        &format!("sessions/{}.json", session.id),
+        session,
+        expected,
+    )
+}
+fn draft_path(support: &Path, session: &Session) -> Result<PathBuf> {
+    let folder = safe_join(support, &format!("drafts/{}", session.class_id))?;
+    fs::create_dir_all(folder)?;
+    safe_join(
+        support,
+        &format!("drafts/{}/{}.json", session.class_id, session.id),
+    )
+}
+pub fn checkpoint(support: &Path, session: &Session) -> Result<()> {
+    let message = session
+        .messages
+        .last()
+        .ok_or_else(|| AppError::new("invalid_session", "No active reply is available."))?;
+    atomic_json(
+        &draft_path(support, session)?,
+        &Draft {
+            schema_version: 1,
+            base_revision: session.revision_id,
+            message: message.clone(),
+        },
+        true,
+    )
+}
+pub fn clear_draft(support: &Path, session: &Session) {
+    if let Ok(path) = draft_path(support, session) {
+        let _ = fs::remove_file(path);
+    }
+}
+pub fn recover(root: &Path, support: &Path, session: &mut Session) -> Result<()> {
+    let Some(last) = session.messages.last() else {
+        return Ok(());
+    };
+    if last.status != MessageStatus::Pending {
+        return Ok(());
+    }
+    let expected = session.revision_id;
+    let path = draft_path(support, session)?;
+    if path.try_exists()? {
+        if let Ok(draft) = read_json::<Draft>(&path) {
+            if draft.base_revision == expected
+                && draft.message.id == last.id
+                && draft.message.request_id == last.request_id
+            {
+                *session.messages.last_mut().unwrap() = draft.message;
+            }
+        }
+    }
+    let last = session.messages.last_mut().unwrap();
+    last.status = MessageStatus::Interrupted;
+    last.error_code = Some("interrupted".into());
+    last.error=Some("This reply was interrupted when the app closed. Its last local checkpoint is restored; provider cost may be incomplete.".into());
+    save(root, session, Some(expected))?;
+    clear_draft(support, session);
+    Ok(())
+}
+pub fn preserve_conflict(root: &Path, session: &Session) -> Result<()> {
+    let folder = safe_join(root, "conflicts")?;
+    fs::create_dir_all(folder)?;
+    atomic_json(
+        &safe_join(
+            root,
+            &format!(
+                "conflicts/session-{}-{}.json",
+                session.id, session.revision_id
+            ),
+        )?,
+        session,
+        false,
+    )
+}
+pub fn prepare(root: &Path, device: Uuid, input: &SendInput) -> Result<Session> {
+    let now = Utc::now();
+    let mut session = if let Some(id) = input.session_id {
+        let value = load(root, id, input.class_id)?;
+        if input.expected_revision != Some(value.revision_id) {
+            return Err(AppError::new("revision_conflict","This session changed on disk. Reload it before sending; your prompt is still available."));
+        }
+        value
+    } else {
+        if input.expected_revision.is_some() || input.retry_message_id.is_some() {
+            return Err(AppError::new(
+                "invalid_session",
+                "Choose a saved session before retrying.",
+            ));
+        }
+        Session {
+            schema_version: 1,
+            id: Uuid::new_v4(),
+            revision_id: Uuid::new_v4(),
+            parent_revision_ids: vec![],
+            created_at: now,
+            updated_at: now,
+            writer_device_id: device,
+            class_id: input.class_id,
+            title: input.prompt.trim().chars().take(70).collect(),
+            intent: None,
+            messages: vec![],
+        }
+    };
+    if session
+        .messages
+        .iter()
+        .any(|m| m.request_id == input.request_id)
+    {
+        return Err(AppError::new(
+            "duplicate_request",
+            "This request was already saved. Reload the session to see its result.",
+        ));
+    }
+    if let Some(id) = input.retry_message_id {
+        let last = session
+            .messages
+            .last()
+            .ok_or_else(|| AppError::new("invalid_retry", "There is no reply to retry."))?;
+        if last.id != id
+            || !matches!(
+                last.status,
+                MessageStatus::Failed | MessageStatus::Canceled | MessageStatus::Interrupted
+            )
+            || session.messages.len() < 2
+        {
+            return Err(AppError::new(
+                "invalid_retry",
+                "Only the latest failed, interrupted, or stopped reply can be retried.",
+            ));
+        }
+        session.messages.pop();
+    } else {
+        if session
+            .messages
+            .last()
+            .is_some_and(|m| m.status == MessageStatus::Pending)
+        {
+            return Err(AppError::new(
+                "chat_busy",
+                "This session already has a reply in progress.",
+            ));
+        }
+        if input.prompt.trim().is_empty()
+            || input.prompt.chars().count() > 16_000
+            || input
+                .think_out_loud
+                .as_ref()
+                .is_some_and(|v| v.chars().count() > 4_000)
+        {
+            return Err(AppError::new("validation","Enter a question of at most 16,000 characters, with at most 4,000 characters of your reasoning."));
+        }
+        session.messages.push(ChatMessage {
+            id: Uuid::new_v4(),
+            role: MessageRole::User,
+            content: input.prompt.trim().into(),
+            think_out_loud: input
+                .think_out_loud
+                .clone()
+                .filter(|s| !s.trim().is_empty()),
+            created_at: now,
+            request_id: input.request_id,
+            status: MessageStatus::Complete,
+            attribution: None,
+            error: None,
+            error_code: None,
+            operation_ids: vec![],
+            usage: None,
+            estimated_usd: None,
+        });
+    }
+    session.messages.push(ChatMessage {
+        id: Uuid::new_v4(),
+        role: MessageRole::Assistant,
+        content: String::new(),
+        think_out_loud: None,
+        created_at: now,
+        request_id: input.request_id,
+        status: MessageStatus::Pending,
+        attribution: None,
+        error: None,
+        error_code: None,
+        operation_ids: vec![],
+        usage: None,
+        estimated_usd: None,
+    });
+    session.writer_device_id = device;
+    session.validate()?;
+    let expected = input.session_id.map(|_| session.revision_id);
+    save(root, &mut session, expected)?;
+    Ok(session)
+}
+pub fn prompt(session: &Session) -> Result<String> {
+    let message = session
+        .messages
+        .iter()
+        .rev()
+        .find(|m| matches!(m.role, MessageRole::User))
+        .ok_or_else(|| AppError::new("invalid_session", "The learner question is missing."))?;
+    Ok(match &message.think_out_loud {
+        Some(reasoning) => format!(
+            "{}\n\nMy reasoning (Think Out Loud):\n{}",
+            message.content, reasoning
+        ),
+        None => message.content.clone(),
+    })
+}
+pub fn context(session: &Session) -> Vec<super::provider::WireMessage> {
+    let mut result = vec![];
+    let mut length = 0;
+    for message in session.messages.iter().rev() {
+        if message.status == MessageStatus::Pending || message.content.is_empty() {
+            continue;
+        }
+        let text = match &message.think_out_loud {
+            Some(reasoning) => format!(
+                "{}\n\nMy reasoning (Think Out Loud):\n{}",
+                message.content, reasoning
+            ),
+            None => message.content.clone(),
+        };
+        if result.len() >= 40 || length + text.len() > 70_000 {
+            break;
+        }
+        length += text.len();
+        result.push(super::provider::WireMessage {
+            role: match message.role {
+                MessageRole::User => "user",
+                MessageRole::Assistant => "assistant",
+            },
+            text,
+        });
+    }
+    result.reverse();
+    while result.first().is_some_and(|m| m.role == "assistant") {
+        result.remove(0);
+    }
+    let mut merged: Vec<super::provider::WireMessage> = vec![];
+    for message in result {
+        if let Some(last) = merged.last_mut() {
+            if last.role == message.role {
+                last.text.push_str("\n\n");
+                last.text.push_str(&message.text);
+                continue;
+            }
+        }
+        merged.push(message);
+    }
+    merged
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn persists_pending_reply_recovers_checkpoint_and_rejects_stale_retry() {
+        let root = tempfile::tempdir().unwrap();
+        let support = tempfile::tempdir().unwrap();
+        let class = Uuid::new_v4();
+        let request = SendInput {
+            class_id: class,
+            session_id: None,
+            expected_revision: None,
+            request_id: Uuid::new_v4(),
+            prompt: "Explain momentum".into(),
+            think_out_loud: None,
+            mode: RoutingMode::Auto,
+            retry_message_id: None,
+        };
+        let mut s = prepare(root.path(), Uuid::new_v4(), &request).unwrap();
+        s.messages.last_mut().unwrap().content = "A recovered partial answer".into();
+        checkpoint(support.path(), &s).unwrap();
+        let mut loaded = load(root.path(), s.id, class).unwrap();
+        assert!(loaded.messages.last().unwrap().content.is_empty());
+        recover(root.path(), support.path(), &mut loaded).unwrap();
+        assert_eq!(
+            loaded.messages.last().unwrap().content,
+            "A recovered partial answer"
+        );
+        assert_eq!(
+            loaded.messages.last().unwrap().status,
+            MessageStatus::Interrupted
+        );
+        assert!(load(root.path(), s.id, Uuid::new_v4()).is_err());
+        let retry = SendInput {
+            class_id: class,
+            session_id: Some(s.id),
+            expected_revision: Some(s.revision_id),
+            request_id: Uuid::new_v4(),
+            prompt: String::new(),
+            think_out_loud: None,
+            mode: RoutingMode::Auto,
+            retry_message_id: Some(s.messages.last().unwrap().id),
+        };
+        assert_eq!(
+            prepare(root.path(), Uuid::new_v4(), &retry)
+                .unwrap_err()
+                .code,
+            "revision_conflict"
+        );
+    }
+}

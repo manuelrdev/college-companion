@@ -1,6 +1,6 @@
 [package]
 name = "college-companion"
-version = "0.1.0"
+version = "0.2.0"
 description = "A local-first learning companion"
 authors = ["Emanuel Ramos"]
 edition = "2021"
@@ -26,6 +26,15 @@ sha2 = "0.10"
 tempfile = "3"
 thiserror = "2"
 schemars = { version = "1", features = ["uuid1", "chrono04"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+tokio = { version = "1", features = ["macros", "time", "sync"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+futures-util = "0.3"
+regex = "1"
+zeroize = "1"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7"
 
 [dev-dependencies]
 jsonschema = { version = "0.46", default-features = false }

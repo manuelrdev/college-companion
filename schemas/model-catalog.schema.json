@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Catalog",
+  "type": "object",
+  "properties": {
+    "catalogVersion": {
+      "type": "string"
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Model"
+      }
+    },
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "maximum": 1,
+      "minimum": 1
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "catalogVersion",
+    "models"
+  ],
+  "$defs": {
+    "Model": {
+      "type": "object",
+      "properties": {
+        "apiId": {
+          "type": "string"
+        },
+        "documentationUrl": {
+          "type": "string"
+        },
+        "efforts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "pricing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pricing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "provider": {
+          "$ref": "#/$defs/Provider"
+        },
+        "recommendedTiers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tier"
+          }
+        },
+        "strengths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "vision": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "provider",
+        "apiId",
+        "name",
+        "recommendedTiers",
+        "strengths",
+        "vision",
+        "efforts",
+        "documentationUrl"
+      ]
+    },
+    "Pricing": {
+      "type": "object",
+      "properties": {
+        "cacheWrite": {
+          "type": "number",
+          "format": "double"
+        },
+        "cachedInput": {
+          "type": "number",
+          "format": "double"
+        },
+        "input": {
+          "type": "number",
+          "format": "double"
+        },
+        "output": {
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "input",
+        "cachedInput",
+        "cacheWrite",
+        "output"
+      ]
+    },
+    "Provider": {
+      "type": "string",
+      "enum": [
+        "openai",
+        "anthropic",
+        "gemini"
+      ]
+    },
+    "Tier": {
+      "type": "string",
+      "enum": [
+        "strong",
+        "cheap",
+        "vision",
+        "coding"
+      ]
+    }
+  }
+}

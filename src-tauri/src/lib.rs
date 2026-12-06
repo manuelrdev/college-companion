@@ -1,3 +1,4 @@
+pub mod ai;
 mod error;
 mod index;
 pub mod records;
@@ -16,6 +17,170 @@ use uuid::Uuid;
 use vault::{Bootstrap, FolderSelection, RootSelection, VaultService};
 
 struct AppState(Arc<Mutex<VaultService>>);
+struct AiState(ai::SharedAi);
+
+async fn with_ai<T: Send + 'static>(
+    state: &AiState,
+    action: impl FnOnce(&mut ai::AiService) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let service = state.0.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut guard = ai::lock(&service)?;
+        action(&mut guard)
+    })
+    .await
+    .map_err(|_| {
+        AppError::new(
+            "ai_unavailable",
+            "The AI service could not finish. Reopen the app; your conversation is preserved.",
+        )
+    })?
+}
+#[tauri::command]
+async fn ai_status(state: State<'_, AiState>) -> Result<ai::AiStatus> {
+    with_ai(&state, |service| Ok(service.status())).await
+}
+#[tauri::command]
+async fn ai_connect(input: ai::ConnectInput, state: State<'_, AiState>) -> Result<ai::AiStatus> {
+    ai::connect(state.0.clone(), input).await
+}
+#[tauri::command]
+async fn ai_refresh_connection(id: Uuid, state: State<'_, AiState>) -> Result<ai::AiStatus> {
+    ai::refresh_connection(state.0.clone(), id).await
+}
+#[tauri::command]
+async fn ai_disconnect(id: Uuid, state: State<'_, AiState>) -> Result<ai::AiStatus> {
+    with_ai(&state, move |service| service.disconnect(id)).await
+}
+#[tauri::command]
+async fn ai_save_models(
+    models: ai::ModelSettings,
+    expected_revision: Uuid,
+    state: State<'_, AiState>,
+) -> Result<ai::AiStatus> {
+    with_ai(&state, move |service| {
+        service.save_models(models, expected_revision)
+    })
+    .await
+}
+#[tauri::command]
+async fn ai_reload_catalog(state: State<'_, AiState>) -> Result<ai::AiStatus> {
+    with_ai(&state, |service| service.reload_catalog()).await
+}
+#[tauri::command]
+async fn ai_send(
+    input: ai::SendInput,
+    on_event: tauri::ipc::Channel<ai::ChatEvent>,
+    state: State<'_, AppState>,
+    ai_state: State<'_, AiState>,
+) -> Result<ai::Session> {
+    let class = input.class_id;
+    let context = with_service(&state, move |service| service.chat_context(class)).await?;
+    ai::send(ai_state.0.clone(), context, input, on_event).await
+}
+#[tauri::command]
+async fn ai_cancel(request_id: Uuid, state: State<'_, AiState>) -> Result<()> {
+    with_ai(&state, move |service| service.cancel(request_id)).await
+}
+#[tauri::command]
+async fn ai_list_sessions(
+    class_id: Uuid,
+    state: State<'_, AppState>,
+    ai_state: State<'_, AiState>,
+) -> Result<ai::SessionList> {
+    let path = with_service(&state, move |service| service.class_path(class_id)).await?;
+    with_ai(&ai_state, move |service| {
+        service.list_sessions(&path, class_id)
+    })
+    .await
+}
+#[tauri::command]
+async fn ai_load_session(
+    class_id: Uuid,
+    session_id: Uuid,
+    state: State<'_, AppState>,
+    ai_state: State<'_, AiState>,
+) -> Result<ai::Session> {
+    let path = with_service(&state, move |service| service.class_path(class_id)).await?;
+    with_ai(&ai_state, move |service| {
+        service.load_session(&path, class_id, session_id)
+    })
+    .await
+}
+#[tauri::command]
+async fn ai_spend(
+    class_id: Uuid,
+    session_id: Option<Uuid>,
+    state: State<'_, AppState>,
+    ai_state: State<'_, AiState>,
+) -> Result<ai::Spend> {
+    with_service(&state, move |service| service.class_path(class_id)).await?;
+    with_ai(&ai_state, move |service| {
+        service.spend(class_id, session_id)
+    })
+    .await
+}
+#[tauri::command]
+async fn ai_manage(destination: String, state: State<'_, AiState>) -> Result<()> {
+    let (target, text) = match destination.as_str() {
+        "openai" => ("https://platform.openai.com/api-keys".to_string(), false),
+        "anthropic" => ("https://console.anthropic.com/settings/keys".into(), false),
+        "gemini" => ("https://aistudio.google.com/api-keys".into(), false),
+        "chatgpt" => ("https://chatgpt.com/".into(), false),
+        "copilot" => ("https://github.com/settings/copilot".into(), false),
+        "gemini-subscription" => ("https://one.google.com/".into(), false),
+        "catalog" => (
+            with_ai(&state, |s| s.catalog_path())
+                .await?
+                .display()
+                .to_string(),
+            true,
+        ),
+        _ => {
+            return Err(AppError::new(
+                "invalid_destination",
+                "Choose a supported provider destination.",
+            ))
+        }
+    };
+    let mut command = std::process::Command::new("/usr/bin/open");
+    if text {
+        command.arg("-t");
+    }
+    if !command.arg(target).status()?.success() {
+        return Err(AppError::new(
+            "open_failed",
+            "The provider page or catalog could not be opened.",
+        ));
+    }
+    Ok(())
+}
+#[tauri::command]
+async fn ai_open_link(url: String) -> Result<()> {
+    let parsed = reqwest::Url::parse(&url)
+        .map_err(|_| AppError::new("invalid_link", "This link is invalid."))?;
+    if parsed.scheme() != "https"
+        || parsed.host_str().is_none()
+        || !parsed.username().is_empty()
+        || parsed.password().is_some()
+    {
+        return Err(AppError::new(
+            "invalid_link",
+            "Only HTTPS web links without embedded credentials can be opened.",
+        ));
+    }
+    if !std::process::Command::new("/usr/bin/open")
+        .arg(parsed.as_str())
+        .status()?
+        .success()
+    {
+        return Err(AppError::new(
+            "open_failed",
+            "This link could not be opened.",
+        ));
+    }
+    Ok(())
+}
 
 async fn with_service<T: Send + 'static>(
     state: &AppState,
@@ -196,6 +361,16 @@ pub fn run() {
                 Some(home) => (home.join("support"), home.join("cache")),
                 None => (app.path().app_data_dir()?, app.path().app_cache_dir()?),
             };
+            #[cfg(debug_assertions)]
+            let test_base = if test_home_enabled() {
+                std::env::var("COLLEGE_COMPANION_TEST_API").ok()
+            } else {
+                None
+            };
+            #[cfg(not(debug_assertions))]
+            let test_base: Option<String> = None;
+            let ai_service = ai::AiService::new(support.clone(), test_base)?;
+            app.manage(AiState(Arc::new(Mutex::new(ai_service))));
             let service = VaultService::new(support, cache)?;
             app.manage(AppState(Arc::new(Mutex::new(service))));
             Ok(())
@@ -210,8 +385,26 @@ pub fn run() {
             open_class_folder,
             select_class,
             update_profile,
-            reveal_folder
+            reveal_folder,
+            ai_status,
+            ai_connect,
+            ai_refresh_connection,
+            ai_disconnect,
+            ai_save_models,
+            ai_reload_catalog,
+            ai_send,
+            ai_cancel,
+            ai_list_sessions,
+            ai_load_session,
+            ai_spend,
+            ai_manage,
+            ai_open_link
         ])
         .run(tauri::generate_context!())
         .expect("College Companion could not start");
+}
+
+#[cfg(debug_assertions)]
+fn test_home_enabled() -> bool {
+    std::env::var_os("COLLEGE_COMPANION_TEST_HOME").is_some()
 }

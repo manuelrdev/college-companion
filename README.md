@@ -8,19 +8,19 @@ The planned app combines a Measure → Plan → Teach → Practice tutoring loop
 
 ## Current status
 
-**Batch 1 is implemented for macOS:** a native Tauri v2 app with the original SVG identity, three-step onboarding, editable learner profile, class library, native folder pickers, class creation in the default or a separately selected folder, reopening, and the empty Knowledge Graph workspace.
+**The macOS app now includes AI chats.** Connect OpenAI, Anthropic, or Google Gemini, assign the four model roles, and start a conversation inside a class. Replies stream with a tier/model badge, safe Markdown, Stop/Retry, saved session history, optional Think Out Loud, and device-local usage estimates. Google Gemini replaces Grok following the owner's updated request.
 
-Rust validates records and selected-folder handles, preserves profile revisions, stages file writes, and creates disposable SQLite FTS5 indexes outside the vault. The UI blocks chats and honestly marks provider/model connections as the next batch. No AI requests are implemented yet.
+The native Tauri v2 foundation includes onboarding, editable learner profiles, a class library, native folder pickers, and safe file storage. Rust owns provider requests, Keychain credentials, strict Coding routing, record validation, revision history, and local SQLite accounting/indexes. Attachments, ingestion, the interactive knowledge graph, and Consult Memory remain future work.
 
-See [development and build instructions](docs/development.md) and [Batch 1 validation](docs/batch-1-validation.md).
+Start with **Models & providers → Google Gemini → Use API key**, then save Strong, Cheap, Vision, and Coding assignments. API access uses provider billing; website subscriptions do not automatically supply API access. See [AI chat setup and validation](docs/ai-chats.md), [development instructions](docs/development.md), and [foundation validation](docs/batch-1-validation.md).
 
 ## Design documents
 
 - [Architecture and exact proposed repository layout](docs/architecture.md)
-- [Model catalog and strict routing contract](docs/model-routing.md)
+- [Model catalog and implemented routing](docs/model-routing.md)
 - [Vault structure and record schemas](docs/vault-schema.md)
 - [macOS milestones, dependencies, and stability gates](docs/roadmap.md)
-- [Original project brief](docs/project-brief.md) — platform sequencing above supersedes its simultaneous macOS/Windows Phase 1.
+- [Original project brief](docs/project-brief.md) — preserved as supplied. The macOS-first sequence and Google Gemini choice above supersede its platform order and Grok references.
 
 ## Storage boundaries
 
@@ -30,4 +30,4 @@ The chosen vault folder contains portable Markdown/JSON and course files. Creden
 
 ## Development approach
 
-Deliver small, reviewable macOS batches and validate them before expanding scope. Next come provider connections and four-tier setup, then routing and cost accounting. Ingestion and active tutoring follow. Windows work starts only after the macOS stability gate is met and the owner agrees it does everything required.
+Deliver small, reviewable macOS batches and validate them before expanding scope. Next come course ingestion, source-linked memory, and the interactive graph/tutoring loop. Windows work starts only after the macOS stability gate is met and the owner agrees it does everything required.

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowDown,
   ArrowRight,
   BookOpen,
   ChevronDown,
@@ -13,22 +12,18 @@ import {
   Layers3,
   Library,
   LoaderCircle,
-  LockKeyhole,
   MessageSquare,
   Network,
-  Paperclip,
   Plus,
   RefreshCw,
   Search,
   Settings2,
   ShieldCheck,
-  Sparkles,
   X,
 } from "lucide-react";
-import { Brand, Constellation } from "../components/Brand";
+import { Brand } from "../components/Brand";
 import { Onboarding } from "../features/onboarding/Onboarding";
 import {
-  ModelsDialog,
   NewClassDialog,
   ProfileDialog,
 } from "../features/workspace/WorkspaceDialogs";
@@ -38,6 +33,9 @@ import {
   levelLabels,
 } from "../lib/contracts";
 import { api, errorMessage, nativeAvailable } from "../lib/ipc";
+import { aiApi, type AiStatus } from "../lib/ai";
+import { ProviderHub } from "../features/providers/ProviderHub";
+import { ChatWorkspace } from "../features/chat/ChatWorkspace";
 
 const preview: Bootstrap = {
   profile: null,
@@ -45,7 +43,7 @@ const preview: Bootstrap = {
   classes: [],
   activeClassId: null,
   warnings: [],
-  appVersion: "0.1.0",
+  appVersion: "0.2.0",
 };
 
 export default function App() {
@@ -53,7 +51,17 @@ export default function App() {
     nativeAvailable ? null : preview,
   );
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [operationBusy, setBusy] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
+  const busy = operationBusy || chatBusy;
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
+  useEffect(() => {
+    if (data?.profile && nativeAvailable)
+      void aiApi
+        .status()
+        .then(setAiStatus)
+        .catch((error) => setError(errorMessage(error)));
+  }, [data?.profile?.id]);
   const [view, setView] = useState<"library" | "graph">("graph");
   const [dialog, setDialog] = useState<"class" | "profile" | "models" | null>(
     null,
@@ -163,6 +171,7 @@ export default function App() {
           <button
             className={view === "library" || !active ? "active" : ""}
             onClick={() => setView("library")}
+            disabled={busy}
           >
             <Library size={17} />
             Class library
@@ -171,7 +180,7 @@ export default function App() {
           <button
             className={view === "graph" && active ? "active" : ""}
             onClick={() => setView("graph")}
-            disabled={!active}
+            disabled={!active || busy}
           >
             <Network size={17} />
             Knowledge graph
@@ -229,13 +238,18 @@ export default function App() {
           Open a class folder
         </button>
         <div className="sidebar-bottom">
-          <button className="settings-link" onClick={() => setDialog("models")}>
+          <button
+            className="settings-link"
+            disabled={busy}
+            onClick={() => setDialog("models")}
+          >
             <Settings2 size={16} />
             Models & providers
-            <span className="unconfigured-dot" />
+            {!aiStatus?.ready && <span className="unconfigured-dot" />}
           </button>
           <button
             className="profile-button"
+            disabled={busy}
             onClick={() => setDialog("profile")}
           >
             <span className="profile-avatar">
@@ -410,8 +424,9 @@ export default function App() {
               <span>
                 At home on your Mac.
                 <small>
-                  Your library is stored in your chosen folder. No AI providers
-                  are connected yet.
+                  {aiStatus?.connections.length
+                    ? "Your library is in your chosen folder. Provider keys stay separately in Keychain."
+                    : "Your library is stored in your chosen folder. Connect an AI provider when you’re ready."}
                 </small>
               </span>
               <button
@@ -445,8 +460,8 @@ export default function App() {
             <div className="graph-toolbar">
               <div className="graph-tab">
                 <Network size={15} />
-                Knowledge graph
-                <span className="tab-count">{active.propositionCount}</span>
+                Learning sessions
+                <span className="tab-count">{active.sessionCount}</span>
               </div>
               <div className="graph-tools">
                 <button
@@ -467,96 +482,14 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <div className="graph-canvas">
-              <div className="graph-canvas-top">
-                <span>
-                  <span className="status-dot" /> {active.propositionCount}{" "}
-                  ideas <span className="dot-separator">·</span>{" "}
-                  {active.chainCount} reasoning chains
-                </span>
-                <span className="cost-label" title="No providers are connected">
-                  API spend <strong>—</strong>
-                </span>
-              </div>
-              <div className="graph-empty">
-                <Constellation />
-                <span className="section-kicker">
-                  BUILD UNDERSTANDING, ONE CONNECTION AT A TIME
-                </span>
-                <h2>Knowledge graph</h2>
-                <p>
-                  {active.propositionCount ? (
-                    "Your saved ideas are preserved. Interactive graph exploration is coming in a later build."
-                  ) : (
-                    <>
-                      Start a session to begin learning. Attach your material
-                      <br />
-                      with the paperclip or drag and drop.
-                    </>
-                  )}
-                </p>
-                <div className="learning-loop">
-                  <span>Measure</span>
-                  <ArrowRight size={11} />
-                  <span>Plan</span>
-                  <ArrowRight size={11} />
-                  <span>Teach</span>
-                  <ArrowRight size={11} />
-                  <span>Practice</span>
-                </div>
-              </div>
-              <div className="composer-area">
-                <div className="setup-gate">
-                  <div>
-                    <LockKeyhole size={14} />
-                    <span>Choose your models before your first session.</span>
-                  </div>
-                  <button onClick={() => setDialog("models")}>
-                    Set up your models
-                    <ArrowRight size={13} />
-                  </button>
-                </div>
-                <div className="composer">
-                  <textarea
-                    aria-label="Learning prompt"
-                    disabled
-                    placeholder="What do you want to learn?"
-                    rows={1}
-                  />
-                  <div className="composer-controls">
-                    <button
-                      className="icon-button"
-                      disabled
-                      aria-label="Attach material"
-                      title="Attachments arrive with ingestion"
-                    >
-                      <Paperclip size={17} />
-                    </button>
-                    <span className="auto-pill">
-                      <Sparkles size={11} />
-                      Auto
-                      <ChevronDown size={11} />
-                    </span>
-                    <span className="composer-hint">
-                      Your curiosity goes here.
-                    </span>
-                    <button
-                      className="send-button"
-                      disabled
-                      aria-label="Start session"
-                      title="Set up your models before starting a session"
-                    >
-                      <ArrowDown size={16} />
-                    </button>
-                  </div>
-                </div>
-                <p className="composer-caption">
-                  <ShieldCheck size={11} />
-                  Your files stay in your library. AI starts with a provider you
-                  choose.
-                </p>
-              </div>
-            </div>
+            <ChatWorkspace
+              key={active.id}
+              classroom={active}
+              status={aiStatus}
+              onSetup={() => setDialog("models")}
+              onBusyChange={setChatBusy}
+              onSaved={() => void refresh()}
+            />
             <footer className="class-footer">
               <span>
                 <HardDrive size={12} />
@@ -569,7 +502,7 @@ export default function App() {
                 <span className="dot-separator">·</span>
                 {active.sessionCount} sessions
               </span>
-              <button onClick={() => setDialog("models")}>
+              <button disabled={busy} onClick={() => setDialog("models")}>
                 <CircleHelp size={12} />
                 Getting started
               </button>
@@ -592,7 +525,13 @@ export default function App() {
           }}
         />
       )}
-      {dialog === "models" && <ModelsDialog onClose={() => setDialog(null)} />}
+      {dialog === "models" && (
+        <ProviderHub
+          initial={aiStatus}
+          onChange={setAiStatus}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog === "profile" && (
         <ProfileDialog
           profile={profile}

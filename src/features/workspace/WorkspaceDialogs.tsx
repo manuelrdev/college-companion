@@ -1,13 +1,5 @@
 import { useState, type FormEvent } from "react";
-import {
-  ArrowRight,
-  Brain,
-  Code2,
-  Eye,
-  FolderOpen,
-  KeyRound,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, FolderOpen } from "lucide-react";
 import { Modal } from "../../components/Modal";
 import {
   accentValues,
@@ -257,67 +249,6 @@ export function ProfileDialog({
           </button>
         </div>
       </form>
-    </Modal>
-  );
-}
-
-export function ModelsDialog({ onClose }: { onClose: () => void }) {
-  const tiers = [
-    {
-      icon: Brain,
-      name: "Strong",
-      role: "Your teacher, prober, and big-picture thinker.",
-    },
-    {
-      icon: Sparkles,
-      name: "Cheap",
-      role: "Research, organization, and lightweight extraction.",
-    },
-    {
-      icon: Eye,
-      name: "Vision",
-      role: "Read your pages, slides, and visual material.",
-    },
-    {
-      icon: Code2,
-      name: "Coding",
-      role: "A dedicated model for every programming task.",
-    },
-  ];
-  return (
-    <Modal title="Set up your models" onClose={onClose} wide>
-      <p className="modal-intro">
-        All four tiers will need a model before chats can start.
-      </p>
-      <div className="notice">
-        <KeyRound size={18} />
-        <span>
-          Provider connections and model selection are coming in the next build.
-          Your library is ready to use now.
-        </span>
-      </div>
-      <div className="tier-list">
-        {tiers.map(({ icon: Icon, name, role }) => (
-          <div className="tier-row" key={name}>
-            <span className="tier-icon">
-              <Icon size={19} />
-            </span>
-            <div>
-              <strong>{name}</strong>
-              <p>{role}</p>
-            </div>
-            <span className="needed-badge">needed</span>
-          </div>
-        ))}
-      </div>
-      <p className="modal-caption">
-        No providers are connected. No AI requests have been made.
-      </p>
-      <div className="modal-actions">
-        <button className="button primary" onClick={onClose}>
-          Got it
-        </button>
-      </div>
     </Modal>
   );
 }
