@@ -560,11 +560,56 @@ async fn browser_sign_in(
     })
 }
 fn token_endpoint(kind: AuthMethod) -> &'static str {
-    if kind == AuthMethod::Chatgpt {
-        "https://auth.openai.com/api/accounts/oauth/token"
-    } else {
-        "https://oauth2.googleapis.com/token"
+    match kind {
+        AuthMethod::Chatgpt => "https://auth.openai.com/api/accounts/oauth/token",
+        AuthMethod::Copilot => "https://github.com/login/oauth/access_token",
+        _ => "https://oauth2.googleapis.com/token",
     }
+}
+fn valid_scope(kind: AuthMethod, scope: &str) -> bool {
+    let scopes = scope
+        .split(|c: char| c.is_ascii_whitespace() || c == ',')
+        .collect::<Vec<_>>();
+    match kind {
+        AuthMethod::Chatgpt => scopes.contains(&"chatgpt.tokens.use.direct"),
+        AuthMethod::Google => scopes.contains(&GOOGLE_SCOPE),
+        AuthMethod::Copilot => scopes.contains(&"copilot") && scopes.contains(&"read:user"),
+        AuthMethod::ApiKey => false,
+    }
+}
+fn update_tokens(tokens: &mut Tokens, value: &serde_json::Value) -> Result<()> {
+    if value["token_type"]
+        .as_str()
+        .is_none_or(|t| !t.eq_ignore_ascii_case("bearer"))
+    {
+        return Err(auth_error());
+    }
+    let scope = value["scope"].as_str().unwrap_or(&tokens.scope);
+    if !valid_scope(tokens.kind, scope) {
+        return Err(auth_error());
+    }
+    let expires_at = match value["expires_in"].as_i64() {
+        Some(seconds) if seconds > 0 && seconds < 604_800 => Some(Utc::now().timestamp() + seconds),
+        None if tokens.kind == AuthMethod::Copilot && value["expires_in"].is_null() => None,
+        _ => return Err(auth_error()),
+    };
+    let access = value["access_token"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(auth_error)?;
+    tokens.scope = scope.into();
+    tokens.access_token = access.into();
+    if let Some(refresh) = value["refresh_token"].as_str().filter(|s| !s.is_empty()) {
+        tokens.refresh_token = Some(refresh.into());
+    }
+    tokens.expires_at = expires_at;
+    if tokens.expires_at.is_some()
+        && tokens.kind == AuthMethod::Copilot
+        && tokens.refresh_token.is_none()
+    {
+        return Err(auth_error());
+    }
+    Ok(())
 }
 async fn github_sign_in(
     service: &SharedAi,
@@ -637,7 +682,7 @@ async fn github_sign_in(
             .map_err(|_| auth_error())?,
     )
     .await?;
-    Ok(Tokens {
+    let mut tokens = Tokens {
         kind: AuthMethod::Copilot,
         client_id,
         client_secret: None,
@@ -649,7 +694,9 @@ async fn github_sign_in(
         account_name: identity["login"].as_str().ok_or_else(auth_error)?.into(),
         quota_project: None,
         scope: granted["scope"].as_str().unwrap_or("").into(),
-    })
+    };
+    update_tokens(&mut tokens, &granted)?;
+    Ok(tokens)
 }
 pub async fn connect(
     service: SharedAi,
@@ -811,6 +858,7 @@ pub async fn refresh_one(service: &SharedAi, id: Uuid) -> Result<()> {
     let http = client()?;
     let value = json_response(
         http.post(token_endpoint(tokens.kind))
+            .header("Accept", "application/json")
             .form(&form)
             .send()
             .await
@@ -824,33 +872,7 @@ pub async fn refresh_one(service: &SharedAi, id: Uuid) -> Result<()> {
         }
         tokens.id_token = Some(token.into());
     }
-    if let Some(scope) = value["scope"].as_str() {
-        if !scope.split_whitespace().any(|s| {
-            s == if tokens.kind == AuthMethod::Chatgpt {
-                "chatgpt.tokens.use.direct"
-            } else {
-                GOOGLE_SCOPE
-            }
-        }) {
-            return Err(auth_error());
-        }
-        tokens.scope = scope.into();
-    }
-    tokens.access_token = value["access_token"]
-        .as_str()
-        .filter(|s| !s.is_empty())
-        .ok_or_else(auth_error)?
-        .into();
-    if let Some(refresh) = value["refresh_token"].as_str() {
-        tokens.refresh_token = Some(refresh.into());
-    }
-    tokens.expires_at = Some(
-        Utc::now().timestamp()
-            + value["expires_in"]
-                .as_i64()
-                .filter(|s| *s > 0 && *s < 604_800)
-                .ok_or_else(auth_error)?,
-    );
+    update_tokens(&mut tokens, &value)?;
     secrets.put(id, &Zeroizing::new(serde_json::to_string(&tokens)?))
 }
 pub async fn revoke(service: &SharedAi, id: Uuid) -> Result<()> {
@@ -912,6 +934,38 @@ pub async fn disconnect(service: SharedAi, id: Uuid) -> Result<AiStatus> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn copilot_device_tokens_rotate_and_support_legacy_nonexpiring_grants() {
+        let mut tokens = Tokens {
+            kind: AuthMethod::Copilot,
+            client_id: "fixture-client".into(),
+            client_secret: None,
+            access_token: "old-access".into(),
+            refresh_token: None,
+            id_token: None,
+            expires_at: None,
+            subject: "123".into(),
+            account_name: "fixture".into(),
+            quota_project: None,
+            scope: "read:user copilot".into(),
+        };
+        assert_eq!(
+            token_endpoint(tokens.kind),
+            "https://github.com/login/oauth/access_token"
+        );
+        let initial = serde_json::json!({"access_token":"initial-access","refresh_token":"initial-refresh","expires_in":28800,"token_type":"bearer","scope":"copilot,read:user"});
+        update_tokens(&mut tokens, &initial).unwrap();
+        assert_eq!(tokens.refresh_token.as_deref(), Some("initial-refresh"));
+        assert!(tokens.expires_at.unwrap() > Utc::now().timestamp() + 28_000);
+        let rotated = serde_json::json!({"access_token":"new-access","refresh_token":"new-refresh","expires_in":28800,"token_type":"bearer"});
+        update_tokens(&mut tokens, &rotated).unwrap();
+        assert_eq!(tokens.access_token, "new-access");
+        assert_eq!(tokens.refresh_token.as_deref(), Some("new-refresh"));
+        assert!(update_tokens(&mut tokens, &serde_json::json!({"access_token":"wrong-scope","expires_in":28800,"token_type":"bearer","scope":"read:user"})).is_err());
+        assert_eq!(tokens.access_token, "new-access");
+        update_tokens(&mut tokens, &serde_json::json!({"access_token":"legacy-access","token_type":"bearer","scope":"copilot read:user"})).unwrap();
+        assert!(tokens.expires_at.is_none());
+    }
     #[tokio::test]
     async fn loopback_listener_rejects_wrong_state_then_accepts_one_valid_callback() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

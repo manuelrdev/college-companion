@@ -8,4 +8,5 @@ Browser account connections and reliable manual updates.
 • Google Desktop OAuth credentials and a GitHub device-flow Client ID can be configured in the app.
 • Subscription connections remain separate from API keys, with verified account identity, cancellation, and Keychain storage.
 • Copilot uses the official SDK with tools disabled and the selected model enforced.
+• GitHub device-flow credentials support expiring access tokens and refresh-token rotation.
 • Learner files, connections, and settings are preserved.

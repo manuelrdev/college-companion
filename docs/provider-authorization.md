@@ -25,7 +25,7 @@ The client secret is copied into Keychain; it does not appear in app settings or
 
 1. Register an OAuth app in your GitHub developer settings named **College Companion**.
 2. Use `https://github.com/manuelrdev/college-companion` as its homepage and `http://127.0.0.1:1455/auth/callback` as its callback URL.
-3. Enable **Device flow** in the app settings. Copy the public Client ID; a client secret is not required for device authorization.
+3. Enable **Device flow** in the app settings and keep **Expire user access tokens** enabled. Copy the public Client ID; a client secret is not required for device authorization. Expiring tokens refresh through GitHub with rotating credentials in Keychain; legacy non-expiring device grants are also accepted.
 4. Save that ID in College Companion's Copilot setup panel and choose **Save & connect**.
 5. Enter the displayed one-time code on GitHub's device page and authorize the app. A Copilot entitlement and any organization approval are still required.
 
