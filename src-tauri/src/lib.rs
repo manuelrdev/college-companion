@@ -64,12 +64,71 @@ async fn ai_connect(input: ai::ConnectInput, state: State<'_, AiState>) -> Resul
     ai::connect(state.0.clone(), input).await
 }
 #[tauri::command]
+async fn ai_subscription_setup(state: State<'_, AiState>) -> Result<ai::oauth::Setup> {
+    with_ai(&state, |service| ai::oauth::setup(service)).await
+}
+#[tauri::command]
+async fn ai_configure_github_oauth(
+    client_id: String,
+    state: State<'_, AiState>,
+) -> Result<ai::oauth::Setup> {
+    with_ai(&state, move |service| {
+        ai::oauth::configure_github(service, client_id)
+    })
+    .await
+}
+#[tauri::command]
+async fn ai_import_google_oauth(
+    app: AppHandle,
+    state: State<'_, AiState>,
+) -> Result<Option<ai::oauth::Setup>> {
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .add_filter("Desktop OAuth credentials", &["json"])
+            .set_title("Choose Google Desktop OAuth credentials JSON")
+            .blocking_pick_file()
+    })
+    .await
+    .map_err(|_| {
+        AppError::new(
+            "picker_unavailable",
+            "The credentials picker could not open.",
+        )
+    })?;
+    match path {
+        Some(path) => {
+            let path = path.into_path().map_err(|_| {
+                AppError::new("oauth_setup", "Choose a local JSON credentials file.")
+            })?;
+            with_ai(&state, move |service| {
+                ai::oauth::import_google(service, &path)
+            })
+            .await
+            .map(Some)
+        }
+        None => Ok(None),
+    }
+}
+#[tauri::command]
+async fn ai_connect_subscription(
+    method: ai::AuthMethod,
+    on_event: tauri::ipc::Channel<ai::oauth::SignInEvent>,
+    state: State<'_, AiState>,
+) -> Result<ai::AiStatus> {
+    ai::oauth::connect(state.0.clone(), method, on_event).await
+}
+#[tauri::command]
+async fn ai_cancel_sign_in(state: State<'_, AiState>) -> Result<()> {
+    with_ai(&state, |service| ai::oauth::cancel(service)).await
+}
+#[tauri::command]
 async fn ai_refresh_connection(id: Uuid, state: State<'_, AiState>) -> Result<ai::AiStatus> {
     ai::refresh_connection(state.0.clone(), id).await
 }
 #[tauri::command]
 async fn ai_disconnect(id: Uuid, state: State<'_, AiState>) -> Result<ai::AiStatus> {
-    with_ai(&state, move |service| service.disconnect(id)).await
+    ai::oauth::disconnect(state.0.clone(), id).await
 }
 #[tauri::command]
 async fn ai_save_models(
@@ -148,6 +207,17 @@ async fn ai_manage(destination: String, state: State<'_, AiState>) -> Result<()>
         "chatgpt" => ("https://chatgpt.com/".into(), false),
         "copilot" => ("https://github.com/settings/copilot".into(), false),
         "gemini-subscription" => ("https://one.google.com/".into(), false),
+        "google-account-access" => ("https://myaccount.google.com/connections".into(), false),
+        "github-account-access" => ("https://github.com/settings/applications".into(), false),
+        "chatgpt-usage" => ("https://chatgpt.com/settings/usage".into(), false),
+        "google-oauth-registration" => (
+            "https://console.cloud.google.com/auth/clients".into(),
+            false,
+        ),
+        "google-oauth-help" => ("https://ai.google.dev/gemini-api/docs/oauth".into(), false),
+        "github-oauth-registration" => {
+            ("https://github.com/settings/applications/new".into(), false)
+        }
         "catalog" => (
             with_ai(&state, |s| s.catalog_path())
                 .await?
@@ -409,6 +479,11 @@ pub fn run() {
             reveal_folder,
             ai_status,
             ai_connect,
+            ai_subscription_setup,
+            ai_configure_github_oauth,
+            ai_import_google_oauth,
+            ai_connect_subscription,
+            ai_cancel_sign_in,
             ai_refresh_connection,
             ai_disconnect,
             ai_save_models,

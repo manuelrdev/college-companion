@@ -3,29 +3,19 @@
   "title": "Profile",
   "type": "object",
   "properties": {
-    "academicLevel": {
-      "$ref": "#/$defs/AcademicLevel"
-    },
-    "createdAt": {
-      "type": "string",
-      "format": "date-time"
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 1
     },
     "id": {
       "type": "string",
       "format": "uuid"
     },
-    "learningPreferences": {
-      "$ref": "#/$defs/LearningPreferences"
-    },
-    "majorOrCourse": {
+    "revisionId": {
       "type": "string",
-      "maxLength": 120,
-      "minLength": 1
-    },
-    "name": {
-      "type": "string",
-      "maxLength": 80,
-      "minLength": 1
+      "format": "uuid"
     },
     "parentRevisionIds": {
       "type": "array",
@@ -34,15 +24,9 @@
         "format": "uuid"
       }
     },
-    "revisionId": {
+    "createdAt": {
       "type": "string",
-      "format": "uuid"
-    },
-    "schemaVersion": {
-      "type": "integer",
-      "format": "uint32",
-      "maximum": 1,
-      "minimum": 1
+      "format": "date-time"
     },
     "updatedAt": {
       "type": "string",
@@ -51,6 +35,22 @@
     "writerDeviceId": {
       "type": "string",
       "format": "uuid"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "majorOrCourse": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "academicLevel": {
+      "$ref": "#/$defs/AcademicLevel"
+    },
+    "learningPreferences": {
+      "$ref": "#/$defs/LearningPreferences"
     }
   },
   "additionalProperties": false,
@@ -79,12 +79,24 @@
         "self-learner"
       ]
     },
-    "Depth": {
-      "type": "string",
-      "enum": [
-        "foundations",
-        "balanced",
-        "in-depth"
+    "LearningPreferences": {
+      "type": "object",
+      "properties": {
+        "explanationStyle": {
+          "$ref": "#/$defs/ExplanationStyle"
+        },
+        "depth": {
+          "$ref": "#/$defs/Depth"
+        },
+        "quizStyle": {
+          "$ref": "#/$defs/QuizStyle"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "explanationStyle",
+        "depth",
+        "quizStyle"
       ]
     },
     "ExplanationStyle": {
@@ -96,24 +108,12 @@
         "concise"
       ]
     },
-    "LearningPreferences": {
-      "type": "object",
-      "properties": {
-        "depth": {
-          "$ref": "#/$defs/Depth"
-        },
-        "explanationStyle": {
-          "$ref": "#/$defs/ExplanationStyle"
-        },
-        "quizStyle": {
-          "$ref": "#/$defs/QuizStyle"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "explanationStyle",
-        "depth",
-        "quizStyle"
+    "Depth": {
+      "type": "string",
+      "enum": [
+        "foundations",
+        "balanced",
+        "in-depth"
       ]
     },
     "QuizStyle": {

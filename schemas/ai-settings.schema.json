@@ -3,6 +3,16 @@
   "title": "AiConfig",
   "type": "object",
   "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "revisionId": {
+      "type": "string",
+      "format": "uuid"
+    },
     "connections": {
       "type": "array",
       "items": {
@@ -11,16 +21,6 @@
     },
     "models": {
       "$ref": "#/$defs/ModelSettings"
-    },
-    "revisionId": {
-      "type": "string",
-      "format": "uuid"
-    },
-    "schemaVersion": {
-      "type": "integer",
-      "format": "uint32",
-      "maximum": 1,
-      "minimum": 1
     }
   },
   "additionalProperties": false,
@@ -31,6 +31,114 @@
     "models"
   ],
   "$defs": {
+    "Connection": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "provider": {
+          "$ref": "#/$defs/Provider"
+        },
+        "label": {
+          "type": "string"
+        },
+        "modelIds": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "checkedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "authMethod": {
+          "$ref": "#/$defs/AuthMethod",
+          "default": "api-key"
+        },
+        "accountName": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "provider",
+        "label",
+        "modelIds",
+        "checkedAt"
+      ]
+    },
+    "Provider": {
+      "type": "string",
+      "enum": [
+        "openai",
+        "anthropic",
+        "gemini",
+        "copilot"
+      ]
+    },
+    "AuthMethod": {
+      "type": "string",
+      "enum": [
+        "api-key",
+        "chatgpt",
+        "google",
+        "copilot"
+      ]
+    },
+    "ModelSettings": {
+      "type": "object",
+      "properties": {
+        "strong": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Binding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cheap": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Binding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "vision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Binding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coding": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Binding"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "Binding": {
       "type": "object",
       "properties": {
@@ -52,93 +160,6 @@
       "required": [
         "connectionId",
         "modelId"
-      ]
-    },
-    "Connection": {
-      "type": "object",
-      "properties": {
-        "checkedAt": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "id": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "label": {
-          "type": "string"
-        },
-        "modelIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "provider": {
-          "$ref": "#/$defs/Provider"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "id",
-        "provider",
-        "label",
-        "modelIds",
-        "checkedAt"
-      ]
-    },
-    "ModelSettings": {
-      "type": "object",
-      "properties": {
-        "cheap": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Binding"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "coding": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Binding"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "strong": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Binding"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "vision": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Binding"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "additionalProperties": false
-    },
-    "Provider": {
-      "type": "string",
-      "enum": [
-        "openai",
-        "anthropic",
-        "gemini"
       ]
     }
   }

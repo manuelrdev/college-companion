@@ -24,7 +24,7 @@ Use pnpm for JavaScript tooling and Cargo for Rust. Resolve compatible stable re
 
 Verify serialization-crate maintenance/MSRV and current Keychain backend requirements when pinning; do not copy stale feature flags. Prove FTS5 availability in the packaged SQLite build. Shared JSON schemas and canonical Rust records are the contract; TypeScript IPC shapes must stay aligned through a schema/contract check.
 
-No frontend HTTP, filesystem, or shell plugin is needed: Rust exposes the narrow domain operations. No FFmpeg, graph engine, vector engine, Copilot runtime, or mobile dependencies are added before their milestones. Native folder picking can be invoked by Rust so the frontend receives a vault handle rather than unrestricted access.
+No frontend HTTP, filesystem, or shell plugin is needed: Rust exposes the narrow domain operations. The account-connection milestone bundles the official Copilot runtime with tools disabled. FFmpeg, graph/vector engines, and mobile dependencies remain deferred. Native folder picking can be invoked by Rust so the frontend receives a vault handle rather than unrestricted access.
 
 ## Batch 1 — macOS shell, branding, onboarding, and vault
 
@@ -41,7 +41,7 @@ Acceptance: the app launches on this Mac; onboarding survives restart; a class c
 ## Batch 2 — provider hub and four-tier setup
 
 - Add API-key connections through Rust and Keychain. Build provider adapters in small vertical slices (OpenAI first, then Anthropic/Gemini and documented compatible services); list adapter availability accurately.
-- Add ChatGPT, GitHub Copilot, and Google Gemini subscription rows with management links and explicit supported/unavailable connection states. Gemini supersedes Grok in the original brief. Current connections use API keys; no subscription OAuth flow is claimed.
+- ChatGPT, GitHub Copilot, and Google Gemini now offer browser authorization and account management. Gemini supersedes Grok in the original brief. Google and GitHub require owner-registered OAuth clients; live account acceptance remains pending. Google Cloud API billing remains separate from Google One subscription benefits. See [provider authorization](provider-authorization.md).
 - Validate model catalog entries and connected-account access. Build recommended groups/strength tags, four required assignments, model-specific reasoning options, and atomic Save models.
 - Enforce the setup gate in native commands and UI. Redact keys from events, errors, settings, logs, and fixtures.
 

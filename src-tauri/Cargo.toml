@@ -1,6 +1,6 @@
 [package]
 name = "college-companion"
-version = "0.3.2"
+version = "0.4.0"
 description = "A local-first learning companion"
 authors = ["Emanuel Ramos"]
 edition = "2021"
@@ -34,6 +34,9 @@ regex = "1"
 zeroize = "1"
 tauri-plugin-updater = "2"
 semver = "1"
+base64 = "0.22"
+jsonwebtoken = { version = "10", features = ["rust_crypto"] }
+copilot-sdk = { version = "=2.0.9-preview.1", default-features = false, features = ["bundled-cli"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.7"

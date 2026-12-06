@@ -1,7 +1,11 @@
-Manual updates and a searchable provider picker.
+Browser account connections and reliable manual updates.
 
 • Settings → Check update reads the latest signed release from the private GitHub repository.
 • Update & restart replaces the previous app bundle and launches the new version.
-• Fixed GitHub metadata requests to use the required JSON media type.
+• Fixed updater configuration and published the signed update manifest.
 • Add provider opens a searchable list of the three supported API providers.
+• ChatGPT, GitHub Copilot, and Google Gemini offer browser authorization through Connect.
+• Google Desktop OAuth credentials and a GitHub device-flow Client ID can be configured in the app.
+• Subscription connections remain separate from API keys, with verified account identity, cancellation, and Keychain storage.
+• Copilot uses the official SDK with tools disabled and the selected model enforced.
 • Learner files, connections, and settings are preserved.

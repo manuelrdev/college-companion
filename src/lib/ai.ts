@@ -3,12 +3,21 @@ import { z } from "zod";
 
 export const tiers = ["strong", "cheap", "vision", "coding"] as const;
 export type Tier = (typeof tiers)[number];
-export const providerIds = ["openai", "anthropic", "gemini"] as const;
+export const apiProviderIds = ["openai", "anthropic", "gemini"] as const;
+export const providerIds = [
+  "openai",
+  "anthropic",
+  "gemini",
+  "copilot",
+] as const;
+export type AuthMethod = "api-key" | "chatgpt" | "google" | "copilot";
+export type SubscriptionMethod = Exclude<AuthMethod, "api-key">;
 export type Provider = (typeof providerIds)[number];
 export const providerNames: Record<Provider, string> = {
   openai: "OpenAI",
   anthropic: "Anthropic",
   gemini: "Google Gemini",
+  copilot: "GitHub Copilot",
 };
 export const tierLabels: Record<Tier, string> = {
   strong: "Strong",
@@ -55,6 +64,10 @@ const connectionSchema = z.object({
   label: z.string(),
   modelIds: z.array(z.string()),
   checkedAt: z.string(),
+  authMethod: z
+    .enum(["api-key", "chatgpt", "google", "copilot"])
+    .default("api-key"),
+  accountName: z.string().nullable().default(null),
 });
 export type Connection = z.infer<typeof connectionSchema>;
 const statusSchema = z.object({
@@ -84,6 +97,9 @@ const attributionSchema = z.object({
   modelId: z.string(),
   modelName: z.string(),
   reason: z.string(),
+  authMethod: z
+    .enum(["api-key", "chatgpt", "google", "copilot"])
+    .default("api-key"),
 });
 export type Attribution = z.infer<typeof attributionSchema>;
 const messageSchema = z.object({
@@ -156,6 +172,29 @@ export type SendInput = {
   retryMessageId: string | null;
 };
 export const aiApi = {
+  subscriptionSetup: async () =>
+    subscriptionSetupSchema.parse(await invoke("ai_subscription_setup")),
+  configureGithub: async (clientId: string) =>
+    subscriptionSetupSchema.parse(
+      await invoke("ai_configure_github_oauth", { clientId }),
+    ),
+  importGoogle: async () =>
+    subscriptionSetupSchema
+      .nullable()
+      .parse(await invoke("ai_import_google_oauth")),
+  connectSubscription: async (
+    method: SubscriptionMethod,
+    onEvent: (event: SignInEvent) => void,
+  ) => {
+    const channel = new Channel<unknown>();
+    channel.onmessage = (value) => onEvent(signInEventSchema.parse(value));
+    return statusSchema.parse(
+      await invoke("ai_connect_subscription", { method, onEvent: channel }),
+    );
+  },
+  cancelSignIn: async () => {
+    await invoke("ai_cancel_sign_in");
+  },
   status: async () => statusSchema.parse(await invoke("ai_status")),
   connect: async (provider: Provider, label: string, apiKey: string) =>
     statusSchema.parse(
@@ -201,6 +240,17 @@ export const aiApi = {
     await invoke("ai_open_link", { url });
   },
 };
+const subscriptionSetupSchema = z.object({
+  googleConfigured: z.boolean(),
+  googleProject: z.string().nullable(),
+  githubClientId: z.string().nullable(),
+});
+export type SubscriptionSetup = z.infer<typeof subscriptionSetupSchema>;
+const signInEventSchema = z.object({
+  label: z.string(),
+  deviceCode: z.string().nullable(),
+});
+export type SignInEvent = z.infer<typeof signInEventSchema>;
 export function availableModels(status: AiStatus, tier: Tier) {
   return status.connections.flatMap((connection) =>
     status.catalog.models

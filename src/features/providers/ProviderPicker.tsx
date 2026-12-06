@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Search, X } from "lucide-react";
-import { providerIds, providerNames, type Provider } from "../../lib/ai";
-const keyNames: Record<Provider, string> = {
+import { apiProviderIds, providerNames, type Provider } from "../../lib/ai";
+const keyNames: Partial<Record<Provider, string>> = {
   openai: "OPENAI_API_KEY",
   anthropic: "ANTHROPIC_API_KEY",
   gemini: "GEMINI_API_KEY",
@@ -20,7 +20,7 @@ export function ProviderPicker({
   useEffect(() => {
     search.current?.focus();
   }, []);
-  const choices = providerIds
+  const choices = apiProviderIds
     .filter((id) =>
       `${providerNames[id]} ${id} ${keyNames[id]}`
         .toLowerCase()

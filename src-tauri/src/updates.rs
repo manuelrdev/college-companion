@@ -12,14 +12,14 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Mutex,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{ipc::Channel, AppHandle};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::{io::AsyncReadExt, process::Command};
 
 const REPO: &str = "manuelrdev/college-companion";
-const MAX_PACKAGE: u64 = 128 * 1024 * 1024;
+const MAX_PACKAGE: u64 = 512 * 1024 * 1024;
 
 #[derive(Default)]
 pub struct UpdateState {
@@ -134,6 +134,7 @@ async fn github(
     let operation = async {
         let mut bytes = Vec::new();
         let mut chunk = [0; 64 * 1024];
+        let mut last_progress = Instant::now();
         loop {
             let count = output.read(&mut chunk).await.map_err(|_| unavailable())?;
             if count == 0 {
@@ -144,11 +145,17 @@ async fn github(
             }
             bytes.extend_from_slice(&chunk[..count]);
             if let Some((channel, total)) = progress {
+                if last_progress.elapsed() < Duration::from_millis(100)
+                    && bytes.len() as u64 != total
+                {
+                    continue;
+                }
                 let _ = channel.send(Progress {
                     stage: "downloading",
                     downloaded: bytes.len() as u64,
                     total,
                 });
+                last_progress = Instant::now();
             }
         }
         if !child.wait().await.map_err(|_| unavailable())?.success() {
@@ -336,6 +343,23 @@ pub async fn install(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn shipped_configuration_enables_signed_restore_with_a_real_endpoint() {
+        let config: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let updater: tauri_plugin_updater::Config =
+            serde_json::from_value(config["plugins"]["updater"].clone()).unwrap();
+        assert!(updater.require_signed_version);
+        assert!(!updater.pubkey.is_empty());
+        assert!(
+            !updater.endpoints.is_empty(),
+            "The updater builder rejects empty endpoints even for restore_update"
+        );
+        assert!(updater
+            .endpoints
+            .iter()
+            .all(|url| url.scheme() == "https" && url.host_str() == Some("github.com")));
+    }
     fn release() -> Release {
         serde_json::from_value(serde_json::json!({"tag_name":"v0.3.1","draft":false,"prerelease":false,"body":"Release","published_at":"2026-12-06T06:00:00Z","assets":[{"id":1,"name":"College-Companion_aarch64.app.tar.gz","size":1000},{"id":2,"name":"College-Companion_aarch64.app.tar.gz.sig","size":400}]})).unwrap()
     }

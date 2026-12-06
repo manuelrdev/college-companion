@@ -3,26 +3,6 @@
   "title": "ModelSettings",
   "type": "object",
   "properties": {
-    "cheap": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Binding"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
-    "coding": {
-      "anyOf": [
-        {
-          "$ref": "#/$defs/Binding"
-        },
-        {
-          "type": "null"
-        }
-      ]
-    },
     "strong": {
       "anyOf": [
         {
@@ -33,7 +13,27 @@
         }
       ]
     },
+    "cheap": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Binding"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "vision": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Binding"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "coding": {
       "anyOf": [
         {
           "$ref": "#/$defs/Binding"

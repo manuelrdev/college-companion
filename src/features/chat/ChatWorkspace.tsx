@@ -402,6 +402,21 @@ export function ChatWorkspace({
         </div>
       )}
       <div className="chat-composer-area">
+        {status?.connections.some((c) => c.authMethod === "chatgpt") && (
+          <div className="chat-plan-status">
+            ChatGPT plan connected{" "}
+            <button
+              className="text-link"
+              onClick={() =>
+                void aiApi
+                  .manage("chatgpt-usage")
+                  .catch((e) => setError(errorMessage(e)))
+              }
+            >
+              Manage usage
+            </button>
+          </div>
+        )}
         {warning && (
           <div className="notice warning" role="status">
             {warning}
@@ -678,9 +693,12 @@ function Message({
               <span>
                 {message.usage.inputTokens?.toLocaleString() ?? "?"} in ·{" "}
                 {message.usage.outputTokens?.toLocaleString() ?? "?"} out
-                {message.estimatedUsd !== null
-                  ? ` · ~$${message.estimatedUsd.toFixed(4)}`
-                  : " · cost unavailable"}
+                {message.attribution?.authMethod === "chatgpt" ||
+                message.attribution?.authMethod === "copilot"
+                  ? ` · ${message.attribution.authMethod === "chatgpt" ? "Using ChatGPT plan" : "Using Copilot subscription"}`
+                  : message.estimatedUsd !== null
+                    ? ` · ~$${message.estimatedUsd.toFixed(4)}`
+                    : " · cost unavailable"}
               </span>
             )}
             {message.attribution && (

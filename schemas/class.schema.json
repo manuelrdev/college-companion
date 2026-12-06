@@ -3,28 +3,17 @@
   "title": "ClassRecord",
   "type": "object",
   "properties": {
-    "accent": {
-      "$ref": "#/$defs/Accent"
-    },
-    "chapters": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/Chapter"
-      }
-    },
-    "courseCode": {
-      "type": "string",
-      "maxLength": 40
-    },
-    "createdAt": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "description": {
-      "type": "string",
-      "maxLength": 500
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 1
     },
     "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "revisionId": {
       "type": "string",
       "format": "uuid"
     },
@@ -35,28 +24,9 @@
         "format": "uuid"
       }
     },
-    "revisionId": {
+    "createdAt": {
       "type": "string",
-      "format": "uuid"
-    },
-    "schedule": {
-      "type": "array",
-      "items": true
-    },
-    "schemaVersion": {
-      "type": "integer",
-      "format": "uint32",
-      "maximum": 1,
-      "minimum": 1
-    },
-    "sourceManifest": {
-      "type": "array",
-      "items": true
-    },
-    "title": {
-      "type": "string",
-      "maxLength": 100,
-      "minLength": 1
+      "format": "date-time"
     },
     "updatedAt": {
       "type": "string",
@@ -65,6 +35,36 @@
     "writerDeviceId": {
       "type": "string",
       "format": "uuid"
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "courseCode": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "accent": {
+      "$ref": "#/$defs/Accent"
+    },
+    "chapters": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Chapter"
+      }
+    },
+    "sourceManifest": {
+      "type": "array",
+      "items": true
+    },
+    "schedule": {
+      "type": "array",
+      "items": true
     }
   },
   "additionalProperties": false,
@@ -97,19 +97,19 @@
     "Chapter": {
       "type": "object",
       "properties": {
-        "folder": {
-          "type": "string"
-        },
         "id": {
           "type": "string",
           "format": "uuid"
+        },
+        "title": {
+          "type": "string"
         },
         "order": {
           "type": "integer",
           "format": "uint32",
           "minimum": 0
         },
-        "title": {
+        "folder": {
           "type": "string"
         }
       },

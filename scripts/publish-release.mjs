@@ -1,4 +1,4 @@
-import { readFile, copyFile, mkdtemp, rm } from "node:fs/promises";
+import { readFile, writeFile, copyFile, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -65,6 +65,29 @@ try {
       join(temporary, asset),
       join(temporary, `${asset}.sig`),
     ],
+    { stdio: "inherit" },
+  );
+  const signature = (
+    await readFile(join(temporary, `${asset}.sig`), "utf8")
+  ).trim();
+  const manifest = {
+    version: pkg.version,
+    notes: await readFile("docs/release-notes.txt", "utf8"),
+    pub_date: new Date().toISOString(),
+    platforms: {
+      "darwin-aarch64": {
+        signature,
+        url: `https://github.com/${repo}/releases/download/${tag}/${asset}`,
+      },
+    },
+  };
+  await writeFile(
+    join(temporary, "latest.json"),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+  );
+  execFileSync(
+    "gh",
+    ["release", "upload", tag, "--repo", repo, join(temporary, "latest.json")],
     { stdio: "inherit" },
   );
   execFileSync(

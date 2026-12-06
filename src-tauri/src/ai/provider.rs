@@ -1,6 +1,6 @@
 use super::{
     routing::{enforce, Purpose},
-    types::{Model, Provider, Usage},
+    types::{AuthMethod, Model, Provider, Usage},
 };
 use crate::error::{AppError, Result};
 use futures_util::StreamExt;
@@ -27,6 +27,8 @@ pub struct Generation<'a> {
     pub system: &'a str,
     pub messages: &'a [WireMessage],
     pub classifier: bool,
+    pub auth_method: AuthMethod,
+    pub quota_project: Option<&'a str>,
 }
 #[derive(Default)]
 pub struct Completion {
@@ -93,18 +95,48 @@ impl Gateway {
                 Provider::Openai => "https://api.openai.com/".into(),
                 Provider::Anthropic => "https://api.anthropic.com/".into(),
                 Provider::Gemini => "https://generativelanguage.googleapis.com/".into(),
+                Provider::Copilot => "https://api.githubcopilot.com/".into(),
             })
     }
-    fn auth(&self, builder: RequestBuilder, provider: Provider, key: &str) -> RequestBuilder {
+    fn auth(
+        &self,
+        builder: RequestBuilder,
+        provider: Provider,
+        key: &str,
+        method: AuthMethod,
+        project: Option<&str>,
+    ) -> RequestBuilder {
         match provider {
             Provider::Openai => builder.bearer_auth(key),
             Provider::Anthropic => builder
                 .header("x-api-key", key)
                 .header("anthropic-version", "2023-06-01"),
+            Provider::Gemini if method == AuthMethod::Google => {
+                let builder = builder.bearer_auth(key);
+                if let Some(project) = project {
+                    builder.header("x-goog-user-project", project)
+                } else {
+                    builder
+                }
+            }
             Provider::Gemini => builder.header("x-goog-api-key", key),
+            Provider::Copilot => builder.bearer_auth(key),
         }
     }
     pub async fn discover(&self, provider: Provider, key: &str) -> Result<Vec<String>> {
+        self.discover_authenticated(provider, key, AuthMethod::ApiKey, None)
+            .await
+    }
+    pub async fn discover_authenticated(
+        &self,
+        provider: Provider,
+        key: &str,
+        method: AuthMethod,
+        project: Option<&str>,
+    ) -> Result<Vec<String>> {
+        if provider == Provider::Copilot {
+            return super::copilot::models(key).await;
+        }
         let mut ids = vec![];
         let mut cursor = String::new();
         for _ in 0..10 {
@@ -112,6 +144,7 @@ impl Gateway {
                 Provider::Openai => "v1/models",
                 Provider::Anthropic => "v1/models?limit=100",
                 Provider::Gemini => "v1beta/models?pageSize=1000",
+                Provider::Copilot => unreachable!(),
             };
             let mut url = reqwest::Url::parse(&format!("{}{path}", self.origin(provider)))
                 .map_err(|_| protocol_error())?;
@@ -126,7 +159,7 @@ impl Gateway {
                 );
             }
             let response = self
-                .auth(self.client.get(url), provider, key)
+                .auth(self.client.get(url), provider, key, method, project)
                 .timeout(Duration::from_secs(20))
                 .send()
                 .await
@@ -134,14 +167,19 @@ impl Gateway {
             status_error(&response)?;
             let value = bounded_json(response).await?;
             let items = value
-                .get(if provider == Provider::Gemini {
-                    "models"
-                } else {
-                    "data"
-                })
+                .get(
+                    if provider == Provider::Gemini || method == AuthMethod::Chatgpt {
+                        "models"
+                    } else {
+                        "data"
+                    },
+                )
                 .and_then(Value::as_array)
                 .ok_or_else(protocol_error)?;
             for item in items {
+                if method == AuthMethod::Chatgpt && item["visibility"] != "list" {
+                    continue;
+                }
                 if provider == Provider::Gemini
                     && !item["supportedGenerationMethods"]
                         .as_array()
@@ -150,7 +188,9 @@ impl Gateway {
                     continue;
                 }
                 if let Some(id) = item
-                    .get(if provider == Provider::Gemini {
+                    .get(if method == AuthMethod::Chatgpt {
+                        "slug"
+                    } else if provider == Provider::Gemini {
                         "name"
                     } else {
                         "id"
@@ -185,6 +225,9 @@ impl Gateway {
         cancel: &CancellationToken,
         mut on_delta: impl FnMut(&str) -> Result<()>,
     ) -> (Completion, Result<()>) {
+        if generation.model.provider == Provider::Copilot {
+            return super::copilot::generate(key, generation, cancel, on_delta).await;
+        }
         let mut output = Completion::default();
         let result = async {
             enforce(generation.purpose, generation.tier)?;
@@ -198,18 +241,21 @@ impl Gateway {
                     model.api_id,
                     if generation.classifier { "generateContent" } else { "streamGenerateContent?alt=sse" },
                 ),
+                Provider::Copilot => return Err(protocol_error()),
             };
             let request = self.auth(
                 self.client.post(format!("{}{path}", self.origin(model.provider))),
                 model.provider,
                 key,
+                generation.auth_method,
+                generation.quota_project,
             ).json(&body).timeout(Duration::from_secs(if generation.classifier { 30 } else { 600 }));
             let response = tokio::select! {
                 _ = cancel.cancelled() => return Err(canceled()),
                 result = request.send() => result.map_err(network_error)?,
             };
             status_error(&response)?;
-            if generation.classifier {
+            if generation.classifier && generation.auth_method!=AuthMethod::Chatgpt {
                 let value = tokio::select! {
                     _ = cancel.cancelled() => return Err(canceled()),
                     result = bounded_json(response) => result?,
@@ -284,7 +330,10 @@ pub fn request_body(g: &Generation<'_>) -> Value {
                     .iter()
                     .map(|m| json!({"role":m.role,"content":m.text})),
             );
-            let mut body = json!({"model":g.model.api_id,"input":messages,"stream":!g.classifier,"store":false,"max_output_tokens":limit});
+            let mut body = json!({"model":g.model.api_id,"input":messages,"stream":!g.classifier || g.auth_method==AuthMethod::Chatgpt,"store":false});
+            if g.auth_method != AuthMethod::Chatgpt {
+                body["max_output_tokens"] = json!(limit);
+            }
             if let Some(effort) = g.effort {
                 body["reasoning"] = json!({"effort":effort});
             }
@@ -318,6 +367,7 @@ pub fn request_body(g: &Generation<'_>) -> Value {
             }
             json!({"systemInstruction":{"parts":[{"text":g.system}]},"contents":g.messages.iter().map(|m|json!({"role":if m.role=="assistant"{"model"}else{"user"},"parts":[{"text":m.text}]})).collect::<Vec<_>>(),"generationConfig":config})
         }
+        Provider::Copilot => Value::Null,
     }
 }
 fn number(value: &Value, key: &str) -> u64 {
@@ -381,6 +431,7 @@ fn parse_complete(provider: Provider, value: &Value, output: &mut Completion) ->
         Provider::Gemini => {
             parse_event(provider, value, output)?;
         }
+        Provider::Copilot => return Err(protocol_error()),
     };
     if !output.terminal || output.text.is_empty() {
         return Err(protocol_error());
@@ -451,6 +502,7 @@ pub fn parse_event(provider: Provider, value: &Value, output: &mut Completion) -
                 ));
             }
         }
+        Provider::Copilot => return Err(protocol_error()),
     }
     Ok(())
 }
@@ -496,6 +548,36 @@ impl SseDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn chatgpt_plan_requests_stream_and_omit_unsupported_api_fields() {
+        let catalog: super::super::types::Catalog =
+            serde_json::from_str(include_str!("../../../model-catalog.json")).unwrap();
+        let model = catalog
+            .models
+            .iter()
+            .find(|m| m.provider == Provider::Openai)
+            .unwrap();
+        let messages = [WireMessage {
+            role: "user",
+            text: "Classify this intent.".into(),
+        }];
+        let generation = Generation {
+            model,
+            tier: super::super::types::Tier::Cheap,
+            purpose: Purpose::IntentClassifier,
+            effort: None,
+            system: "Return classification JSON only.",
+            messages: &messages,
+            classifier: true,
+            auth_method: AuthMethod::Chatgpt,
+            quota_project: None,
+        };
+        let body = request_body(&generation);
+        assert_eq!(body["stream"], true);
+        assert_eq!(body["store"], false);
+        assert!(body.get("max_output_tokens").is_none());
+        assert_eq!(body["text"]["format"]["type"], "json_schema");
+    }
     #[test]
     fn handles_fragmented_utf8_crlf_and_multiline_events() {
         let mut decoder = SseDecoder::default();

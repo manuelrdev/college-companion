@@ -3,17 +3,45 @@
   "title": "Session",
   "type": "object",
   "properties": {
-    "classId": {
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "id": {
       "type": "string",
       "format": "uuid"
+    },
+    "revisionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "parentRevisionIds": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
     },
     "createdAt": {
       "type": "string",
       "format": "date-time"
     },
-    "id": {
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "writerDeviceId": {
       "type": "string",
       "format": "uuid"
+    },
+    "classId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "title": {
+      "type": "string"
     },
     "intent": {
       "anyOf": [
@@ -30,34 +58,6 @@
       "items": {
         "$ref": "#/$defs/ChatMessage"
       }
-    },
-    "parentRevisionIds": {
-      "type": "array",
-      "items": {
-        "type": "string",
-        "format": "uuid"
-      }
-    },
-    "revisionId": {
-      "type": "string",
-      "format": "uuid"
-    },
-    "schemaVersion": {
-      "type": "integer",
-      "format": "uint32",
-      "maximum": 1,
-      "minimum": 1
-    },
-    "title": {
-      "type": "string"
-    },
-    "updatedAt": {
-      "type": "string",
-      "format": "date-time"
-    },
-    "writerDeviceId": {
-      "type": "string",
-      "format": "uuid"
     }
   },
   "additionalProperties": false,
@@ -74,37 +74,45 @@
     "messages"
   ],
   "$defs": {
-    "Attribution": {
-      "type": "object",
-      "properties": {
-        "modelId": {
-          "type": "string"
-        },
-        "modelName": {
-          "type": "string"
-        },
-        "provider": {
-          "$ref": "#/$defs/Provider"
-        },
-        "reason": {
-          "type": "string"
-        },
-        "tier": {
-          "$ref": "#/$defs/Tier"
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "tier",
-        "provider",
-        "modelId",
-        "modelName",
-        "reason"
+    "Tier": {
+      "type": "string",
+      "enum": [
+        "strong",
+        "cheap",
+        "vision",
+        "coding"
       ]
     },
     "ChatMessage": {
       "type": "object",
       "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "role": {
+          "$ref": "#/$defs/MessageRole"
+        },
+        "content": {
+          "type": "string"
+        },
+        "thinkOutLoud": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "requestId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "$ref": "#/$defs/MessageStatus"
+        },
         "attribution": {
           "anyOf": [
             {
@@ -114,13 +122,6 @@
               "type": "null"
             }
           ]
-        },
-        "content": {
-          "type": "string"
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time"
         },
         "error": {
           "type": [
@@ -134,39 +135,12 @@
             "null"
           ]
         },
-        "estimatedUsd": {
-          "type": [
-            "number",
-            "null"
-          ],
-          "format": "double"
-        },
-        "id": {
-          "type": "string",
-          "format": "uuid"
-        },
         "operationIds": {
           "type": "array",
           "items": {
             "type": "string",
             "format": "uuid"
           }
-        },
-        "requestId": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "role": {
-          "$ref": "#/$defs/MessageRole"
-        },
-        "status": {
-          "$ref": "#/$defs/MessageStatus"
-        },
-        "thinkOutLoud": {
-          "type": [
-            "string",
-            "null"
-          ]
         },
         "usage": {
           "anyOf": [
@@ -177,6 +151,13 @@
               "type": "null"
             }
           ]
+        },
+        "estimatedUsd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
         }
       },
       "additionalProperties": false,
@@ -207,36 +188,59 @@
         "interrupted"
       ]
     },
+    "Attribution": {
+      "type": "object",
+      "properties": {
+        "tier": {
+          "$ref": "#/$defs/Tier"
+        },
+        "provider": {
+          "$ref": "#/$defs/Provider"
+        },
+        "modelId": {
+          "type": "string"
+        },
+        "modelName": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "authMethod": {
+          "$ref": "#/$defs/AuthMethod",
+          "default": "api-key"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "tier",
+        "provider",
+        "modelId",
+        "modelName",
+        "reason"
+      ]
+    },
     "Provider": {
       "type": "string",
       "enum": [
         "openai",
         "anthropic",
-        "gemini"
+        "gemini",
+        "copilot"
       ]
     },
-    "Tier": {
+    "AuthMethod": {
       "type": "string",
       "enum": [
-        "strong",
-        "cheap",
-        "vision",
-        "coding"
+        "api-key",
+        "chatgpt",
+        "google",
+        "copilot"
       ]
     },
     "Usage": {
       "type": "object",
       "properties": {
-        "cacheWriteTokens": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
-        "cachedInputTokens": {
-          "type": "integer",
-          "format": "uint64",
-          "minimum": 0
-        },
         "inputTokens": {
           "type": [
             "integer",
@@ -250,6 +254,16 @@
             "integer",
             "null"
           ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "cachedInputTokens": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "cacheWriteTokens": {
+          "type": "integer",
           "format": "uint64",
           "minimum": 0
         },

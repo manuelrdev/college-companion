@@ -202,6 +202,9 @@ impl Fixture {
                                     json!({"tier":"coding","reason":"Code-level explanation is needed."}).to_string()
                                 };
                                 let value = match provider {
+                                    Provider::Copilot => {
+                                        unreachable!("Copilot uses its SDK fixture tests")
+                                    }
                                     Provider::Openai => {
                                         json!({"status":"completed","output":[{"content":[{"type":"output_text","text":answer}]}],"usage":{"input_tokens":10,"output_tokens":5}})
                                     }
@@ -218,6 +221,9 @@ impl Fixture {
                                 let event = |value: Value| format!("data: {}\n\n", value);
                                 let broken = body.to_string().contains("__broken_stream__");
                                 let response = match provider {
+                                    Provider::Copilot => {
+                                        unreachable!("Copilot uses its SDK fixture tests")
+                                    }
                                     Provider::Openai => format!(
                                         "{}{}",
                                         event(
@@ -344,6 +350,7 @@ async fn configured(support: &Path, fixture: &Fixture, provider: Provider) -> Sh
     .unwrap();
     let id = status.connections[0].id;
     let ids = match provider {
+        Provider::Copilot => unreachable!("This fixture covers direct API protocols"),
         Provider::Openai => [
             "gpt-6.2-sol",
             "gpt-6-luna",

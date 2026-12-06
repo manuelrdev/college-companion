@@ -12,6 +12,11 @@ const mocks = vi.hoisted(() => ({
   disconnect: vi.fn(),
   reloadCatalog: vi.fn(),
   manage: vi.fn(),
+  subscriptionSetup: vi.fn(),
+  configureGithub: vi.fn(),
+  importGoogle: vi.fn(),
+  connectSubscription: vi.fn(),
+  cancelSignIn: vi.fn(),
 }));
 vi.mock("../../lib/ai", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../lib/ai")>()),
@@ -25,7 +30,14 @@ beforeAll(() => {
     this.removeAttribute("open");
   };
 });
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.subscriptionSetup.mockResolvedValue({
+    googleConfigured: false,
+    googleProject: null,
+    githubClientId: null,
+  });
+});
 afterEach(cleanup);
 it("requires four model assignments and submits their provider bindings", async () => {
   const initial = aiFixture();
@@ -111,4 +123,56 @@ it("searches providers and closes the list on Escape without dismissing settings
   expect(
     screen.getByRole("heading", { name: "Models & providers" }),
   ).toBeDefined();
+});
+
+it("starts ChatGPT authorization and never asks for an API key in subscriptions", async () => {
+  const status = aiFixture();
+  status.connections = [];
+  const connected = aiFixture();
+  connected.connections[0].authMethod = "chatgpt";
+  connected.connections[0].accountName = "learner@example.invalid";
+  mocks.connectSubscription.mockResolvedValue(connected);
+  render(<ProviderHub initial={status} onChange={vi.fn()} onClose={vi.fn()} />);
+  const user = userEvent.setup();
+  expect(screen.queryByText("Use API key")).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Connect ChatGPT" }));
+  expect(mocks.connectSubscription).toHaveBeenCalledWith(
+    "chatgpt",
+    expect.any(Function),
+  );
+  expect(await screen.findByText("learner@example.invalid")).toBeDefined();
+  expect(screen.getByText("You’re using your ChatGPT plan")).toBeDefined();
+  expect(mocks.connect).not.toHaveBeenCalled();
+});
+it("requires Google app registration before starting account authorization", async () => {
+  const status = aiFixture();
+  status.connections = [];
+  render(<ProviderHub initial={status} onChange={vi.fn()} onClose={vi.fn()} />);
+  await userEvent
+    .setup()
+    .click(screen.getByRole("button", { name: "Connect Google Gemini" }));
+  expect(
+    await screen.findByRole("button", { name: "Import JSON & connect" }),
+  ).toBeDefined();
+  expect(mocks.connectSubscription).not.toHaveBeenCalled();
+  expect(mocks.connect).not.toHaveBeenCalled();
+});
+it("preserves existing connections when browser authorization fails", async () => {
+  mocks.connectSubscription.mockRejectedValue(
+    new Error("Authorization canceled."),
+  );
+  const status = aiFixture();
+  const changed = vi.fn();
+  render(<ProviderHub initial={status} onChange={changed} onClose={vi.fn()} />);
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: /^Providers/ }));
+  await user.click(screen.getByRole("button", { name: "Connect ChatGPT" }));
+  expect(await screen.findByText("Authorization canceled.")).toBeDefined();
+  expect(screen.getByText(/Synthetic account/)).toBeDefined();
+  expect(changed).not.toHaveBeenCalled();
+  expect(
+    screen
+      .getByRole("button", { name: "Connect ChatGPT" })
+      .hasAttribute("disabled"),
+  ).toBe(false);
 });

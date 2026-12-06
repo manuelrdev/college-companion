@@ -12,7 +12,7 @@ Reasoning choices are the model's documented intersection with low/medium/high/x
 
 ## Four-tier setup gate
 
-Machine-local `ai-settings.json` contains a version, revision UUID, connection metadata, and exactly four binding slots: `strong`, `cheap`, `vision`, and `coding`. Each selected binding contains `connectionId`, `modelId`, and nullable `reasoningEffort`. Keys are referenced by connection UUID in macOS Keychain; settings and vaults contain no secrets. See [AI settings](../schemas/ai-settings.schema.json) and [binding schema](../schemas/model-settings.schema.json).
+Machine-local `ai-settings.json` contains a version, revision UUID, connection metadata, and exactly four binding slots: `strong`, `cheap`, `vision`, and `coding`. Each selected binding contains `connectionId`, `modelId`, and nullable `reasoningEffort`. Connections identify `authMethod` (API key, ChatGPT, Google, or Copilot) and an optional verified account display name. Keys and OAuth tokens are referenced by connection UUID in macOS Keychain; settings and vaults contain no secrets. See [AI settings](../schemas/ai-settings.schema.json) and [binding schema](../schemas/model-settings.schema.json).
 
 All four roles must validate and save atomically before any chat dispatch. Rust checks this independently of the UI. Vision requires verified image input even though attachment ingestion is not enabled yet. Disconnect clears all dependent bindings; catalog/model refresh can make an assignment invalid and block requests. Retired IDs, unavailable credentials, and unsupported efforts produce explicit errors. A single API model can fill multiple roles when explicitly assigned, while each request still has exactly one permitted purpose and tier.
 
@@ -56,6 +56,8 @@ Only `coding` or `strong` and a short reason validate. Invalid JSON, invalid rol
 ## Usage and persistence
 
 Every dispatched operation first creates a pending row in local `usage.sqlite` with request/class/session/tier/model/catalog attribution. Completion stores reported token usage, operation status, and the estimate where possible. Interrupted pending rows become interrupted on startup; missing usage is not displayed as zero cost. Aggregates show session and class spend for this device and include classification, failed calls, and explicit retries.
+
+ChatGPT and Copilot subscription operations retain reported tokens but have no invented USD price. Their replies identify plan usage. Google OAuth uses Cloud API billing and the same estimate rules as its API-key connection. ChatGPT's classifier requests also stream and omit unsupported API-only fields. Copilot uses Empty mode with tools denied and an exact selected-model allowlist, so the SDK cannot select an automatic fallback. Its account-provided catalog is cached separately in local `copilot-models.json` and validated before merging into the selectable catalog.
 
 Portable session JSON lives under `sessions/<uuid>.json` in the selected class. A question and pending reply save before dispatch; final saves require the opened revision and preserve history. Stream checkpoints stay in local app support. Restart recovery restores the checkpoint and marks the reply interrupted. A conflicting final save preserves the received result locally and attempts a class conflict copy rather than overwriting another revision.
 

@@ -16,10 +16,11 @@ import {
 } from "lucide-react";
 import { Modal } from "../../components/Modal";
 import { ProviderPicker } from "./ProviderPicker";
+import { Subscriptions } from "./Subscriptions";
 import {
   aiApi,
   availableModels,
-  providerIds,
+  apiProviderIds,
   providerNames,
   tiers,
   tierLabels,
@@ -160,7 +161,11 @@ export function ProviderHub({
           <div className="hub-section-title">
             <span>MODEL API KEYS</span>
             <small>
-              {providerIds.length} supported · {status.connections.length}{" "}
+              {apiProviderIds.length} supported ·{" "}
+              {
+                status.connections.filter((c) => c.authMethod === "api-key")
+                  .length
+              }{" "}
               connected
             </small>
           </div>
@@ -169,50 +174,52 @@ export function ProviderHub({
             connection checks send no course content.
           </p>
           <div className="provider-list">
-            {status.connections.map((connection) => (
-              <div className="provider-row" key={connection.id}>
-                <span className={`provider-monogram ${connection.provider}`}>
-                  {connection.provider === "gemini"
-                    ? "✦"
-                    : connection.provider === "anthropic"
-                      ? "A"
-                      : "◎"}
-                </span>
-                <div>
-                  <strong>{providerNames[connection.provider]}</strong>
-                  <small>
-                    {connection.label} · {connection.modelIds.length} models
-                    listed
-                  </small>
+            {status.connections
+              .filter((c) => c.authMethod === "api-key")
+              .map((connection) => (
+                <div className="provider-row" key={connection.id}>
+                  <span className={`provider-monogram ${connection.provider}`}>
+                    {connection.provider === "gemini"
+                      ? "✦"
+                      : connection.provider === "anthropic"
+                        ? "A"
+                        : "◎"}
+                  </span>
+                  <div>
+                    <strong>{providerNames[connection.provider]}</strong>
+                    <small>
+                      {connection.label} · {connection.modelIds.length} models
+                      listed
+                    </small>
+                  </div>
+                  <span className="connected-label">
+                    <Check size={11} />
+                    Connected
+                  </span>
+                  <button
+                    className="icon-button"
+                    title="Refresh available models"
+                    aria-label={`Refresh ${providerNames[connection.provider]} models`}
+                    disabled={busy}
+                    onClick={() =>
+                      void action(() => aiApi.refreshConnection(connection.id))
+                    }
+                  >
+                    <RefreshCw size={14} />
+                  </button>
+                  <button
+                    className="icon-button"
+                    title="Disconnect and remove this key"
+                    aria-label={`Disconnect ${providerNames[connection.provider]}`}
+                    disabled={busy}
+                    onClick={() =>
+                      void action(() => aiApi.disconnect(connection.id))
+                    }
+                  >
+                    <Unplug size={14} />
+                  </button>
                 </div>
-                <span className="connected-label">
-                  <Check size={11} />
-                  Connected
-                </span>
-                <button
-                  className="icon-button"
-                  title="Refresh available models"
-                  aria-label={`Refresh ${providerNames[connection.provider]} models`}
-                  disabled={busy}
-                  onClick={() =>
-                    void action(() => aiApi.refreshConnection(connection.id))
-                  }
-                >
-                  <RefreshCw size={14} />
-                </button>
-                <button
-                  className="icon-button"
-                  title="Disconnect and remove this key"
-                  aria-label={`Disconnect ${providerNames[connection.provider]}`}
-                  disabled={busy}
-                  onClick={() =>
-                    void action(() => aiApi.disconnect(connection.id))
-                  }
-                >
-                  <Unplug size={14} />
-                </button>
-              </div>
-            ))}
+              ))}
           </div>
           <div className="add-provider-area">
             <button
@@ -222,7 +229,7 @@ export function ProviderHub({
               onClick={() => setPicking(!picking)}
             >
               <Plus size={14} />
-              Add provider <span>{providerIds.length}</span>
+              Add provider <span>{apiProviderIds.length}</span>
             </button>
             {picking && (
               <ProviderPicker
@@ -247,7 +254,7 @@ export function ProviderHub({
                         setKey("");
                       }}
                     >
-                      {providerIds.map((id) => (
+                      {apiProviderIds.map((id) => (
                         <option key={id} value={id}>
                           {providerNames[id]}
                         </option>
@@ -306,57 +313,20 @@ export function ProviderHub({
               </fieldset>
             </form>
           )}
-          <div className="hub-section-title subscriptions-title">
-            <span>SUBSCRIPTIONS</span>
-          </div>
-          <div className="subscription-rows">
-            {[
-              {
-                name: "ChatGPT",
-                key: "openai" as Provider,
-                manage: "chatgpt",
-                caption: "Use an OpenAI API key in this build.",
-              },
-              {
-                name: "GitHub Copilot",
-                key: null,
-                manage: "copilot",
-                caption:
-                  "Subscription connection is not available in this build.",
-              },
-              {
-                name: "Google Gemini",
-                key: "gemini" as Provider,
-                manage: "gemini-subscription",
-                caption: "Use a Google AI Studio API key in this build.",
-              },
-            ].map((row) => (
-              <div className="subscription-row" key={row.name}>
-                <div>
-                  <strong>{row.name}</strong>
-                  <small>{row.caption}</small>
-                </div>
-                <button
-                  className="button secondary small"
-                  disabled={!row.key || busy}
-                  onClick={() => row.key && useKey(row.key)}
-                >
-                  {row.key ? "Use API key" : "Not available"}
-                </button>
-                <button
-                  className="text-link"
-                  onClick={() => void manage(row.manage)}
-                >
-                  Manage…
-                </button>
-              </div>
-            ))}
-          </div>
+          <Subscriptions
+            status={status}
+            busy={busy}
+            onChange={update}
+            onBusyChange={setBusy}
+            onError={setError}
+            manage={manage}
+            onModels={() => setTab("models")}
+          />
           <p className="hub-footnote">
             <ShieldCheck size={12} />
             Estimates use standard paid API rates; free tiers, credits, and
-            discounts may differ. A subscription is not treated as an API
-            connection.
+            discounts may differ. Subscription and API-key connections are
+            separate. Chat responses identify when your plan is used.
           </p>
         </>
       ) : (

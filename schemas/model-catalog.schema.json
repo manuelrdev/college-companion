@@ -3,6 +3,12 @@
   "title": "Catalog",
   "type": "object",
   "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 1
+    },
     "catalogVersion": {
       "type": "string"
     },
@@ -11,12 +17,6 @@
       "items": {
         "$ref": "#/$defs/Model"
       }
-    },
-    "schemaVersion": {
-      "type": "integer",
-      "format": "uint32",
-      "maximum": 1,
-      "minimum": 1
     }
   },
   "additionalProperties": false,
@@ -29,36 +29,17 @@
     "Model": {
       "type": "object",
       "properties": {
-        "apiId": {
-          "type": "string"
-        },
-        "documentationUrl": {
-          "type": "string"
-        },
-        "efforts": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
         "id": {
+          "type": "string"
+        },
+        "provider": {
+          "$ref": "#/$defs/Provider"
+        },
+        "apiId": {
           "type": "string"
         },
         "name": {
           "type": "string"
-        },
-        "pricing": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Pricing"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "provider": {
-          "$ref": "#/$defs/Provider"
         },
         "recommendedTiers": {
           "type": "array",
@@ -74,6 +55,25 @@
         },
         "vision": {
           "type": "boolean"
+        },
+        "efforts": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "pricing": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Pricing"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "documentationUrl": {
+          "type": "string"
         }
       },
       "additionalProperties": false,
@@ -89,10 +89,28 @@
         "documentationUrl"
       ]
     },
+    "Provider": {
+      "type": "string",
+      "enum": [
+        "openai",
+        "anthropic",
+        "gemini",
+        "copilot"
+      ]
+    },
+    "Tier": {
+      "type": "string",
+      "enum": [
+        "strong",
+        "cheap",
+        "vision",
+        "coding"
+      ]
+    },
     "Pricing": {
       "type": "object",
       "properties": {
-        "cacheWrite": {
+        "input": {
           "type": "number",
           "format": "double"
         },
@@ -100,7 +118,7 @@
           "type": "number",
           "format": "double"
         },
-        "input": {
+        "cacheWrite": {
           "type": "number",
           "format": "double"
         },
@@ -115,23 +133,6 @@
         "cachedInput",
         "cacheWrite",
         "output"
-      ]
-    },
-    "Provider": {
-      "type": "string",
-      "enum": [
-        "openai",
-        "anthropic",
-        "gemini"
-      ]
-    },
-    "Tier": {
-      "type": "string",
-      "enum": [
-        "strong",
-        "cheap",
-        "vision",
-        "coding"
       ]
     }
   }

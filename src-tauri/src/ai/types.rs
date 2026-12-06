@@ -13,6 +13,7 @@ pub enum Provider {
     Openai,
     Anthropic,
     Gemini,
+    Copilot,
 }
 impl Provider {
     pub fn id(self) -> &'static str {
@@ -20,6 +21,7 @@ impl Provider {
             Self::Openai => "openai",
             Self::Anthropic => "anthropic",
             Self::Gemini => "gemini",
+            Self::Copilot => "copilot",
         }
     }
     pub fn name(self) -> &'static str {
@@ -27,6 +29,7 @@ impl Provider {
             Self::Openai => "OpenAI",
             Self::Anthropic => "Anthropic",
             Self::Gemini => "Google Gemini",
+            Self::Copilot => "GitHub Copilot",
         }
     }
 }
@@ -135,6 +138,19 @@ pub struct Connection {
     pub label: String,
     pub model_ids: Vec<String>,
     pub checked_at: DateTime<Utc>,
+    #[serde(default)]
+    pub auth_method: AuthMethod,
+    #[serde(default)]
+    pub account_name: Option<String>,
+}
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum AuthMethod {
+    #[default]
+    ApiKey,
+    Chatgpt,
+    Google,
+    Copilot,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -269,6 +285,8 @@ pub struct Attribution {
     pub model_id: String,
     pub model_name: String,
     pub reason: String,
+    #[serde(default)]
+    pub auth_method: AuthMethod,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
