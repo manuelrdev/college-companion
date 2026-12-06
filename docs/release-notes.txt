@@ -1,6 +1,7 @@
-Manual updates are now available in Settings.
+Manual updates and a searchable provider picker.
 
-• Check update reads the latest signed release from the private GitHub repository.
+• Settings → Check update reads the latest signed release from the private GitHub repository.
 • Update & restart replaces the previous app bundle and launches the new version.
-• Your learner profile, classes, conversations, provider keys, and settings are preserved.
-• Settings and the sidebar display the installed app version.
+• Fixed GitHub metadata requests to use the required JSON media type.
+• Add provider opens a searchable list of the three supported API providers.
+• Learner files, connections, and settings are preserved.

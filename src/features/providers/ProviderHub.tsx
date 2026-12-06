@@ -15,6 +15,7 @@ import {
   Unplug,
 } from "lucide-react";
 import { Modal } from "../../components/Modal";
+import { ProviderPicker } from "./ProviderPicker";
 import {
   aiApi,
   availableModels,
@@ -47,7 +48,8 @@ export function ProviderHub({
   const [provider, setProvider] = useState<Provider>("openai");
   const [key, setKey] = useState("");
   const [label, setLabel] = useState("");
-  const [adding, setAdding] = useState(!initial?.connections.length);
+  const [adding, setAdding] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [models, setModels] = useState<ModelSettings>(
     initial?.models ?? {
       strong: null,
@@ -99,6 +101,7 @@ export function ProviderHub({
     }
   }
   function useKey(value: Provider) {
+    setPicking(false);
     setProvider(value);
     setTab("providers");
     setAdding(true);
@@ -211,16 +214,27 @@ export function ProviderHub({
               </div>
             ))}
           </div>
-          {!adding ? (
+          <div className="add-provider-area">
             <button
-              className="button secondary add-provider"
+              className="add-provider-list-button"
               disabled={busy}
-              onClick={() => setAdding(true)}
+              aria-expanded={picking}
+              onClick={() => setPicking(!picking)}
             >
               <Plus size={14} />
-              Add or reconnect a provider
+              Add provider <span>{providerIds.length}</span>
             </button>
-          ) : (
+            {picking && (
+              <ProviderPicker
+                connected={status.connections.map(
+                  (connection) => connection.provider,
+                )}
+                onSelect={useKey}
+                onClose={() => setPicking(false)}
+              />
+            )}
+          </div>
+          {adding && (
             <form className="connect-form" onSubmit={connect}>
               <fieldset disabled={busy}>
                 <div className="form-fields">

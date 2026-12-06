@@ -73,6 +73,12 @@ it("uses Google Gemini instead of Grok and opens model setup after connecting", 
     screen.getByText("Google Gemini", { selector: ".subscription-row strong" }),
   ).toBeDefined();
   expect(screen.queryByText("Grok")).toBeNull();
+  await user.click(screen.getByRole("button", { name: /Add provider/ }));
+  await user.type(
+    screen.getByRole("textbox", { name: "Search providers" }),
+    "google",
+  );
+  await user.click(screen.getByRole("button", { name: "Add Google Gemini" }));
   await user.selectOptions(screen.getByLabelText("Provider"), "gemini");
   await user.type(screen.getByLabelText("API key"), "fixture-test-key");
   await user.click(
@@ -85,4 +91,24 @@ it("uses Google Gemini instead of Grok and opens model setup after connecting", 
       .getByRole("button", { name: "Save models" })
       .hasAttribute("disabled"),
   ).toBe(true);
+});
+it("searches providers and closes the list on Escape without dismissing settings", async () => {
+  render(
+    <ProviderHub initial={aiFixture()} onChange={vi.fn()} onClose={vi.fn()} />,
+  );
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: /^Providers/ }));
+  await user.click(screen.getByRole("button", { name: /Add provider/ }));
+  await user.type(
+    screen.getByRole("textbox", { name: "Search providers" }),
+    "unknown provider",
+  );
+  expect(screen.getByText(/No providers match/)).toBeDefined();
+  await user.keyboard("{Escape}");
+  expect(
+    screen.queryByRole("textbox", { name: "Search providers" }),
+  ).toBeNull();
+  expect(
+    screen.getByRole("heading", { name: "Models & providers" }),
+  ).toBeDefined();
 });

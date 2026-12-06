@@ -45,7 +45,7 @@ const preview: Bootstrap = {
   classes: [],
   activeClassId: null,
   warnings: [],
-  appVersion: "0.3.1",
+  appVersion: "0.3.2",
 };
 
 export default function App() {

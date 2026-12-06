@@ -116,15 +116,13 @@ async fn github(
     progress: Option<(&Channel<Progress>, u64)>,
 ) -> Result<Vec<u8>> {
     let mut command = Command::new(gh_path()?);
+    let accept = if path.starts_with(&format!("repos/{REPO}/releases/assets/")) {
+        "Accept: application/octet-stream"
+    } else {
+        "Accept: application/vnd.github+json"
+    };
     command
-        .args([
-            "api",
-            "--hostname",
-            "github.com",
-            path,
-            "-H",
-            "Accept: application/octet-stream",
-        ])
+        .args(["api", "--hostname", "github.com", path, "-H", accept])
         .env("GH_PROMPT_DISABLED", "1")
         .env("GH_PAGER", "cat")
         .stdin(Stdio::null())
