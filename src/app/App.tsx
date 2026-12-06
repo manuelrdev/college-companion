@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Search,
   Settings2,
+  Settings as SettingsIcon,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -36,6 +37,7 @@ import { api, errorMessage, nativeAvailable } from "../lib/ipc";
 import { aiApi, type AiStatus } from "../lib/ai";
 import { ProviderHub } from "../features/providers/ProviderHub";
 import { ChatWorkspace } from "../features/chat/ChatWorkspace";
+import { Settings } from "../features/settings/Settings";
 
 const preview: Bootstrap = {
   profile: null,
@@ -43,7 +45,7 @@ const preview: Bootstrap = {
   classes: [],
   activeClassId: null,
   warnings: [],
-  appVersion: "0.2.0",
+  appVersion: "0.3.1",
 };
 
 export default function App() {
@@ -63,9 +65,9 @@ export default function App() {
         .catch((error) => setError(errorMessage(error)));
   }, [data?.profile?.id]);
   const [view, setView] = useState<"library" | "graph">("graph");
-  const [dialog, setDialog] = useState<"class" | "profile" | "models" | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<
+    "class" | "profile" | "models" | "settings" | null
+  >(null);
   const [query, setQuery] = useState("");
   const refresh = useCallback(async () => {
     try {
@@ -238,6 +240,14 @@ export default function App() {
           Open a class folder
         </button>
         <div className="sidebar-bottom">
+          <button
+            className="settings-link"
+            disabled={busy}
+            onClick={() => setDialog("settings")}
+          >
+            <SettingsIcon size={16} /> Settings{" "}
+            <small className="sidebar-version">v{data.appVersion}</small>
+          </button>
           <button
             className="settings-link"
             disabled={busy}
@@ -530,6 +540,14 @@ export default function App() {
           initial={aiStatus}
           onChange={setAiStatus}
           onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog === "settings" && (
+        <Settings
+          version={data.appVersion}
+          onClose={() => setDialog(null)}
+          onModels={() => setDialog("models")}
+          onBusyChange={setBusy}
         />
       )}
       {dialog === "profile" && (

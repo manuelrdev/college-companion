@@ -53,6 +53,7 @@ pub struct AiService {
     gateway: Gateway,
     ledger: std::result::Result<ledger::Ledger, AppError>,
     active: Option<Active>,
+    maintenance: bool,
     warnings: Vec<String>,
     test_mode: bool,
 }
@@ -123,11 +124,18 @@ impl AiService {
             gateway: Gateway::new(test_base)?,
             ledger,
             active: None,
+            maintenance: false,
             warnings,
             test_mode,
         })
     }
     fn idle(&self) -> Result<()> {
+        if self.maintenance {
+            return Err(AppError::new(
+                "update_busy",
+                "An app update is being installed. Wait for the app to restart.",
+            ));
+        }
         if self.active.is_some() {
             return Err(AppError::new(
                 "chat_busy",
@@ -135,6 +143,14 @@ impl AiService {
             ));
         }
         Ok(())
+    }
+    pub fn begin_maintenance(&mut self) -> Result<()> {
+        self.idle()?;
+        self.maintenance = true;
+        Ok(())
+    }
+    pub fn end_maintenance(&mut self) {
+        self.maintenance = false;
     }
     fn persist(&mut self, mut config: AiConfig) -> Result<()> {
         config.revision_id = Uuid::new_v4();

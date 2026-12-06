@@ -31,3 +31,9 @@ The chosen vault folder contains portable Markdown/JSON and course files. Creden
 ## Development approach
 
 Deliver small, reviewable macOS batches and validate them before expanding scope. Next come course ingestion, source-linked memory, and the interactive graph/tutoring loop. Windows work starts only after the macOS stability gate is met and the owner agrees it does everything required.
+
+## App updates
+
+The production app lives at `~/Applications/College Companion.app`. Open **Settings → Check update** to check the private GitHub repository, review the release, and choose **Update & restart**. Signed packages replace the installed app in place and remove the superseded bundle; learner files, settings, and provider keys are preserved. GitHub CLI must remain signed in on this Mac for private release access. No token is embedded in the app.
+
+Every distributed code update has a new app version and a signed GitHub Release. See [release and installation instructions](docs/updates.md). Source commits become available in the app after the release workflow completes.

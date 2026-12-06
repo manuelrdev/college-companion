@@ -2486,3 +2486,128 @@ textarea::placeholder {
     font-size: 7px;
   }
 }
+
+.sidebar-version {
+  margin-left: auto;
+  color: var(--text-muted, #7e8393);
+  font-size: 10px;
+}
+.app-settings-section {
+  display: grid;
+  gap: 20px;
+}
+.settings-version {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+  color: #9196a6;
+  font-size: 12px;
+}
+.settings-version .section-kicker {
+  flex-basis: 100%;
+}
+.settings-version strong {
+  color: #e2e2eb;
+  font-size: 21px;
+  font-weight: 500;
+}
+.settings-update-card {
+  display: grid;
+  gap: 16px;
+  padding: 22px;
+  background: #15171f;
+  border: 1px solid #2b2c38;
+  border-radius: 12px;
+}
+.settings-update-card > p,
+.settings-update-heading p {
+  margin: 0;
+  font-size: 12px;
+  color: #979bad;
+  line-height: 1.8;
+}
+.settings-update-heading {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  color: #b8a8e7;
+}
+.settings-update-heading h3 {
+  margin: 0 0 5px;
+  color: #e2e2eb;
+  font-size: 15px;
+  font-weight: 500;
+}
+.settings-update-card > .button {
+  justify-self: start;
+}
+.settings-security {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #9299a9;
+  font-size: 10px;
+  line-height: 1.8;
+}
+.settings-models-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 4px;
+  text-align: left;
+  color: #d0cbdc;
+}
+.settings-models-link span {
+  flex: 1;
+}
+.settings-models-link small {
+  display: block;
+  color: #81889a;
+  margin-top: 6px;
+  font-size: 11px;
+}
+.available-update {
+  display: grid;
+  gap: 12px;
+  border-top: 1px solid #303240;
+  padding-top: 18px;
+  color: #e0d9ee;
+  font-size: 13px;
+}
+.available-update > span {
+  color: #9299a9;
+  font-size: 11px;
+}
+.available-update .button {
+  justify-self: start;
+}
+.release-notes {
+  max-height: 150px;
+  overflow-y: auto;
+  margin: 0;
+  white-space: pre-wrap;
+  font-size: 12px;
+  color: #a1a7b6;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.update-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 12px;
+  color: #beb1e0;
+}
+.update-progress progress {
+  flex-basis: 100%;
+  width: 100%;
+  height: 5px;
+  accent-color: #a58bd6;
+}
+.notice.success {
+  color: #a7d8bb;
+  background: #16251f;
+  border: 1px solid #304b3d;
+}

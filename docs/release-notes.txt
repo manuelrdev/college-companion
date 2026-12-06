@@ -1,0 +1,6 @@
+Manual updates are now available in Settings.
+
+• Check update reads the latest signed release from the private GitHub repository.
+• Update & restart replaces the previous app bundle and launches the new version.
+• Your learner profile, classes, conversations, provider keys, and settings are preserved.
+• Settings and the sidebar display the installed app version.

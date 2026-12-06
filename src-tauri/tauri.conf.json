@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "College Companion",
-  "version": "0.2.0",
+  "version": "0.3.1",
   "identifier": "dev.manuelr.college-companion",
   "build": {
     "beforeDevCommand": "pnpm dev",
@@ -10,27 +10,47 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{
-      "label": "main",
-      "title": "College Companion",
-      "width": 1280,
-      "height": 840,
-      "minWidth": 960,
-      "minHeight": 680,
-      "titleBarStyle": "Overlay",
-      "hiddenTitle": true,
-      "backgroundColor": "#101319"
-    }],
+    "windows": [
+      {
+        "label": "main",
+        "title": "College Companion",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 960,
+        "minHeight": 680,
+        "titleBarStyle": "Overlay",
+        "hiddenTitle": true,
+        "backgroundColor": "#101319"
+      }
+    ],
     "security": {
       "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' asset: data:; font-src 'self'; connect-src ipc: http://ipc.localhost"
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"],
+    "targets": [
+      "app",
+      "dmg"
+    ],
     "shortDescription": "Your learning, connected.",
     "category": "Education",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns"],
-    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-" }
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-"
+    },
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIxRjdEMkMxMEQ2QTMyN0QKUldSOU1tb053ZEwzc2JBeER4TEpSc29YNnp2RjE3QlVySjZtNThUNDcvMUErS3VLUjVnSi9kMkIK",
+      "requireSignedVersion": true
+    }
   }
 }

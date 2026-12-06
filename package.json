@@ -1,10 +1,12 @@
 {
   "name": "college-companion",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.1",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {
+    "release:version": "node scripts/bump-version.mjs",
+    "app:install": "node scripts/install-macos.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

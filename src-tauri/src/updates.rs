@@ -1,0 +1,385 @@
+use crate::{
+    ai,
+    error::{AppError, Result},
+};
+use chrono::Utc;
+use semver::Version;
+use serde::{Deserialize, Serialize};
+use std::{
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
+    time::Duration,
+};
+use tauri::{ipc::Channel, AppHandle};
+use tauri_plugin_updater::{Update, UpdaterExt};
+use tokio::{io::AsyncReadExt, process::Command};
+
+const REPO: &str = "manuelrdev/college-companion";
+const MAX_PACKAGE: u64 = 128 * 1024 * 1024;
+
+#[derive(Default)]
+pub struct UpdateState {
+    busy: AtomicBool,
+    pending: Mutex<Option<Pending>>,
+}
+#[derive(Clone)]
+struct Pending {
+    update: Update,
+    asset: Asset,
+}
+struct Busy<'a>(&'a AtomicBool);
+impl Drop for Busy<'_> {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+impl UpdateState {
+    fn claim(&self) -> Result<Busy<'_>> {
+        self.busy
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .map_err(|_| error("update_busy", "An update operation is already running."))?;
+        Ok(Busy(&self.busy))
+    }
+}
+struct Maintenance(ai::SharedAi);
+impl Drop for Maintenance {
+    fn drop(&mut self) {
+        if let Ok(mut service) = ai::lock(&self.0) {
+            service.end_maintenance();
+        }
+    }
+}
+#[derive(Debug, Clone, Deserialize)]
+struct Asset {
+    id: u64,
+    name: String,
+    size: u64,
+}
+#[derive(Deserialize)]
+struct Release {
+    tag_name: String,
+    draft: bool,
+    prerelease: bool,
+    body: Option<String>,
+    published_at: Option<String>,
+    assets: Vec<Asset>,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AvailableUpdate {
+    version: String,
+    notes: String,
+    published_at: Option<String>,
+    bytes: u64,
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CheckResult {
+    current_version: String,
+    checked_at: String,
+    available: Option<AvailableUpdate>,
+}
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    stage: &'static str,
+    downloaded: u64,
+    total: u64,
+}
+
+fn error(code: &str, message: &str) -> AppError {
+    AppError::new(code, message)
+}
+fn unavailable() -> AppError {
+    error("update_unavailable", "Could not check GitHub for updates. Check your connection and GitHub sign-in, then try again.")
+}
+fn invalid() -> AppError {
+    error(
+        "invalid_release",
+        "The GitHub release is incomplete or invalid. Your current app has not been changed.",
+    )
+}
+
+fn gh_path() -> Result<PathBuf> {
+    ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"].iter()
+        .map(PathBuf::from).find(|p| p.is_file()).ok_or_else(|| error("github_sign_in", "GitHub CLI is needed for this private repository. Install it and run gh auth login, then check again."))
+}
+// GitHub CLI uses its existing OS credential store. The app never reads or embeds
+// a GitHub token. Only fixed API paths in this repository can reach this helper.
+async fn github(
+    path: &str,
+    maximum: u64,
+    progress: Option<(&Channel<Progress>, u64)>,
+) -> Result<Vec<u8>> {
+    let mut command = Command::new(gh_path()?);
+    command
+        .args([
+            "api",
+            "--hostname",
+            "github.com",
+            path,
+            "-H",
+            "Accept: application/octet-stream",
+        ])
+        .env("GH_PROMPT_DISABLED", "1")
+        .env("GH_PAGER", "cat")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    let mut child = command.spawn().map_err(|_| unavailable())?;
+    let mut output = child.stdout.take().ok_or_else(unavailable)?;
+    let operation = async {
+        let mut bytes = Vec::new();
+        let mut chunk = [0; 64 * 1024];
+        loop {
+            let count = output.read(&mut chunk).await.map_err(|_| unavailable())?;
+            if count == 0 {
+                break;
+            }
+            if bytes.len() as u64 + count as u64 > maximum {
+                return Err(invalid());
+            }
+            bytes.extend_from_slice(&chunk[..count]);
+            if let Some((channel, total)) = progress {
+                let _ = channel.send(Progress {
+                    stage: "downloading",
+                    downloaded: bytes.len() as u64,
+                    total,
+                });
+            }
+        }
+        if !child.wait().await.map_err(|_| unavailable())?.success() {
+            return Err(unavailable());
+        }
+        Ok(bytes)
+    };
+    tokio::time::timeout(
+        Duration::from_secs(if progress.is_some() { 300 } else { 30 }),
+        operation,
+    )
+    .await
+    .map_err(|_| {
+        error(
+            "update_timeout",
+            "The GitHub update request timed out. Your current app is unchanged; try again.",
+        )
+    })?
+}
+fn platform_asset() -> Result<String> {
+    if std::env::consts::OS != "macos" {
+        return Err(error(
+            "unsupported_platform",
+            "App updates currently support macOS only.",
+        ));
+    }
+    Ok(format!(
+        "College-Companion_{}.app.tar.gz",
+        std::env::consts::ARCH
+    ))
+}
+fn select_release(
+    release: &Release,
+    current: &Version,
+    name: &str,
+) -> Result<Option<(Version, Asset, Asset)>> {
+    let version = Version::parse(release.tag_name.strip_prefix('v').ok_or_else(invalid)?)
+        .map_err(|_| invalid())?;
+    if release.draft || release.prerelease || !version.pre.is_empty() {
+        return Err(invalid());
+    }
+    if version <= *current {
+        return Ok(None);
+    }
+    let find = |name: &str| -> Result<Asset> {
+        let matching: Vec<_> = release.assets.iter().filter(|a| a.name == name).collect();
+        if matching.len() != 1 || matching[0].id == 0 {
+            return Err(invalid());
+        }
+        Ok(matching[0].clone())
+    };
+    let asset = find(name)?;
+    let signature = find(&format!("{name}.sig"))?;
+    if asset.size == 0 || asset.size > MAX_PACKAGE || signature.size == 0 || signature.size > 16_384
+    {
+        return Err(invalid());
+    }
+    Ok(Some((version, asset, signature)))
+}
+fn packaged_app() -> Result<PathBuf> {
+    let executable = std::env::current_exe()?;
+    let bundle = executable
+        .parent()
+        .and_then(Path::parent)
+        .and_then(Path::parent)
+        .ok_or_else(invalid)?;
+    if cfg!(debug_assertions) || bundle.extension().is_none_or(|e| e != "app") {
+        return Err(error("update_development", "Check update is available in the installed macOS app. Development builds are updated from source."));
+    }
+    Ok(bundle.to_owned())
+}
+
+pub async fn check(app: &AppHandle, state: &UpdateState) -> Result<CheckResult> {
+    let _busy = state.claim()?;
+    packaged_app()?;
+    *state.pending.lock().map_err(|_| unavailable())? = None;
+    let current_version = app.package_info().version.to_string();
+    let bytes = github(
+        &format!("repos/{REPO}/releases/latest"),
+        2 * 1024 * 1024,
+        None,
+    )
+    .await?;
+    let release: Release = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
+    let selected = select_release(&release, &app.package_info().version, &platform_asset()?)?;
+    let available = if let Some((version, asset, signature_asset)) = selected {
+        let signature = github(
+            &format!("repos/{REPO}/releases/assets/{}", signature_asset.id),
+            16_384,
+            None,
+        )
+        .await?;
+        let signature = String::from_utf8(signature).map_err(|_| invalid())?;
+        let notes: String = release
+            .body
+            .unwrap_or_default()
+            .chars()
+            .take(12_000)
+            .collect();
+        let info = AvailableUpdate {
+            version: version.to_string(),
+            notes: notes.clone(),
+            published_at: release.published_at.clone(),
+            bytes: asset.size,
+        };
+        let manifest = serde_json::json!({"version":version.to_string(), "notes":notes, "pub_date":release.published_at,
+            "url":format!("https://api.github.com/repos/{REPO}/releases/assets/{}",asset.id), "signature":signature.trim()});
+        // restore_update always enforces a cryptographically signed version as well
+        // as a package signature. GitHub metadata alone cannot authorize code.
+        let update = app
+            .updater()
+            .map_err(|_| invalid())?
+            .restore_update(manifest)
+            .map_err(|_| invalid())?
+            .ok_or_else(invalid)?;
+        *state.pending.lock().map_err(|_| unavailable())? = Some(Pending { update, asset });
+        Some(info)
+    } else {
+        None
+    };
+    Ok(CheckResult {
+        current_version,
+        checked_at: Utc::now().to_rfc3339(),
+        available,
+    })
+}
+pub async fn install(
+    app: AppHandle,
+    state: &UpdateState,
+    ai_service: ai::SharedAi,
+    version: String,
+    channel: Channel<Progress>,
+) -> Result<()> {
+    let _busy = state.claim()?;
+    packaged_app()?;
+    let pending = state
+        .pending
+        .lock()
+        .map_err(|_| unavailable())?
+        .clone()
+        .ok_or_else(|| error("check_required", "Click Check update before installing."))?;
+    if pending.update.version != version {
+        return Err(error(
+            "update_changed",
+            "The selected update changed. Check for updates again.",
+        ));
+    }
+    ai::lock(&ai_service)?.begin_maintenance()?;
+    let _maintenance = Maintenance(ai_service);
+    let _ = channel.send(Progress {
+        stage: "downloading",
+        downloaded: 0,
+        total: pending.asset.size,
+    });
+    let bytes = github(
+        &format!("repos/{REPO}/releases/assets/{}", pending.asset.id),
+        MAX_PACKAGE,
+        Some((&channel, pending.asset.size)),
+    )
+    .await?;
+    if bytes.len() as u64 != pending.asset.size {
+        return Err(invalid());
+    }
+    let _ = channel.send(Progress {
+        stage: "verifying",
+        downloaded: bytes.len() as u64,
+        total: pending.asset.size,
+    });
+    pending.update.verify(&bytes).map_err(|_| error("update_signature", "The update signature could not be verified. Nothing was installed. Check for updates again."))?;
+    let _ = channel.send(Progress {
+        stage: "installing",
+        downloaded: bytes.len() as u64,
+        total: pending.asset.size,
+    });
+    tauri::async_runtime::spawn_blocking(move || pending.update.install(bytes))
+        .await.map_err(|_| unavailable())?.map_err(|_| error("update_install", "The update could not replace the app. Close other copies and retry from a writable Applications folder. Your library and settings are preserved."))?;
+    let _ = channel.send(Progress {
+        stage: "restarting",
+        downloaded: 0,
+        total: 0,
+    });
+    app.restart();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn release() -> Release {
+        serde_json::from_value(serde_json::json!({"tag_name":"v0.3.1","draft":false,"prerelease":false,"body":"Release","published_at":"2026-12-06T06:00:00Z","assets":[{"id":1,"name":"College-Companion_aarch64.app.tar.gz","size":1000},{"id":2,"name":"College-Companion_aarch64.app.tar.gz.sig","size":400}]})).unwrap()
+    }
+    #[test]
+    fn only_accepts_new_complete_stable_releases_for_this_architecture() {
+        let current = Version::parse("0.3.0").unwrap();
+        let name = "College-Companion_aarch64.app.tar.gz";
+        assert!(select_release(&release(), &current, name)
+            .unwrap()
+            .is_some());
+        assert!(
+            select_release(&release(), &Version::parse("0.3.1").unwrap(), name)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            select_release(&release(), &Version::parse("0.4.0").unwrap(), name)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            select_release(&release(), &current, "College-Companion_x86_64.app.tar.gz").is_err()
+        );
+        let mut invalid = release();
+        invalid.prerelease = true;
+        assert!(select_release(&invalid, &current, name).is_err());
+        let mut invalid = release();
+        invalid.assets.pop();
+        assert!(select_release(&invalid, &current, name).is_err());
+        let mut invalid = release();
+        invalid.assets[0].size = MAX_PACKAGE + 1;
+        assert!(select_release(&invalid, &current, name).is_err());
+        let mut invalid = release();
+        invalid.assets.push(invalid.assets[0].clone());
+        assert!(select_release(&invalid, &current, name).is_err());
+    }
+    #[test]
+    fn update_operation_unlocks_after_failure() {
+        let state = UpdateState::default();
+        let busy = state.claim().unwrap();
+        assert!(state.claim().is_err());
+        drop(busy);
+        assert!(state.claim().is_ok());
+    }
+}

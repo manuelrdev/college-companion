@@ -27,7 +27,7 @@ pnpm tauri dev
 pnpm tauri build --bundles app
 ```
 
-The local optimized build is `src-tauri/target/release/bundle/macos/College Companion.app`. It embeds the frontend and runs without a development server. Local bundles use an ad-hoc signature (`signingIdentity: "-"`); a public release still needs a Developer ID identity and the planned notarization process. No Windows or iOS targets are configured.
+The local optimized build is `src-tauri/target/release/bundle/macos/College Companion.app`. Release packaging now also creates a signed updater archive and needs `TAURI_SIGNING_PRIVATE_KEY`; see [update/release instructions](updates.md). Use `pnpm app:install` after quitting the app to replace the canonical `~/Applications/College Companion.app` and clean superseded repository bundles. The frontend is embedded and runs without a development server. Local/private builds use an ad-hoc Apple signature; public distribution still needs Developer ID/notarization. No Windows or iOS targets are configured.
 
 ## Verification
 

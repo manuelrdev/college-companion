@@ -3,6 +3,7 @@ mod error;
 mod index;
 pub mod records;
 mod storage;
+mod updates;
 mod vault;
 
 use error::{AppError, Result};
@@ -18,6 +19,24 @@ use vault::{Bootstrap, FolderSelection, RootSelection, VaultService};
 
 struct AppState(Arc<Mutex<VaultService>>);
 struct AiState(ai::SharedAi);
+
+#[tauri::command]
+async fn check_update(
+    app: AppHandle,
+    state: State<'_, updates::UpdateState>,
+) -> Result<updates::CheckResult> {
+    updates::check(&app, &state).await
+}
+#[tauri::command]
+async fn install_update(
+    app: AppHandle,
+    state: State<'_, updates::UpdateState>,
+    ai_state: State<'_, AiState>,
+    version: String,
+    on_event: tauri::ipc::Channel<updates::Progress>,
+) -> Result<()> {
+    updates::install(app, &state, ai_state.0.clone(), version, on_event).await
+}
 
 async fn with_ai<T: Send + 'static>(
     state: &AiState,
@@ -350,6 +369,8 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::UpdateState::default())
         .setup(|app| {
             // Debug smoke tests can isolate settings/cache from the learner's real data.
             // Production builds always use the OS-provided application directories.
@@ -398,7 +419,9 @@ pub fn run() {
             ai_load_session,
             ai_spend,
             ai_manage,
-            ai_open_link
+            ai_open_link,
+            check_update,
+            install_update
         ])
         .run(tauri::generate_context!())
         .expect("College Companion could not start");

@@ -7,6 +7,43 @@ use std::{
     thread,
 };
 
+#[tokio::test]
+async fn app_update_maintenance_prevents_paid_dispatch_and_unlocks_after_failure() {
+    let fixture = Fixture::new();
+    let support = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let service = configured(support.path(), &fixture, Provider::Gemini).await;
+    let context = context(root.path());
+    let class = context.2.id;
+    lock(&service).unwrap().begin_maintenance().unwrap();
+    assert_eq!(
+        send(
+            service.clone(),
+            context.clone(),
+            input(class, "Explain momentum"),
+            channel(Arc::new(Mutex::new(vec![])))
+        )
+        .await
+        .unwrap_err()
+        .code,
+        "update_busy"
+    );
+    assert!(fixture.generations().is_empty());
+    lock(&service).unwrap().end_maintenance();
+    let answer = send(
+        service,
+        context,
+        input(class, "Explain momentum"),
+        channel(Arc::new(Mutex::new(vec![]))),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        answer.messages.last().unwrap().status,
+        MessageStatus::Complete
+    );
+}
+
 #[test]
 fn published_ai_schemas_match_records_and_reject_future_versions() {
     let root = tempfile::tempdir().unwrap();
