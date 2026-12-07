@@ -55,7 +55,9 @@ fn require_included_allowance(value: &serde_json::Value) -> Result<()> {
 fn options(key: &str, root: &std::path::Path) -> ClientOptions {
     ClientOptions::new(ClientMode::Empty)
         .with_runtime(RuntimeConnection::SpawnedStdio(
-            SpawnedProcessOptions::default().with_working_directory(root),
+            SpawnedProcessOptions::default()
+                .with_working_directory(root)
+                .with_owned(|owned| owned.with_base_directory(root)),
         ))
         .with_github(|g| g.with_token(key).with_use_logged_in_user(false))
 }
@@ -249,6 +251,18 @@ pub async fn generate(
 mod tests {
     use super::*;
     use serde_json::json;
+    #[tokio::test]
+    async fn isolated_runtime_starts_without_any_real_account_credentials() {
+        let root = tempfile::tempdir().unwrap();
+        let client = tokio::time::timeout(
+            Duration::from_secs(45),
+            Client::start(options("fixture-invalid-token", root.path())),
+        )
+        .await
+        .expect("runtime startup deadline")
+        .expect("isolated runtime starts before authentication");
+        client.force_stop();
+    }
     #[test]
     fn refuses_copilot_overages_exhausted_allowances_and_unknown_quota() {
         let included = json!({"quotaSnapshots":{"premium_interactions":{"overageAllowedWithExhaustedQuota":false,"isUnlimitedEntitlement":false,"entitlementRequests":300,"remainingPercentage":10.0}}});
@@ -272,6 +286,12 @@ mod tests {
         let client = options("fixture-token", root.path());
         assert!(matches!(client.mode, ClientMode::Empty));
         assert_eq!(client.github.use_logged_in_user, Some(false));
+        match &client.runtime {
+            Some(RuntimeConnection::SpawnedStdio(process)) => {
+                assert_eq!(process.owned.base_directory.as_deref(), Some(root.path()))
+            }
+            _ => panic!("The runtime must remain an isolated child process"),
+        }
         let model = Model {
             id: "copilot:selected".into(),
             provider: Provider::Copilot,

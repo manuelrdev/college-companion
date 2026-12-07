@@ -2,6 +2,7 @@ Use existing subscription allowances only.
 
 • Plan-only mode blocks API-key and Google Cloud OAuth inference in native code.
 • ChatGPT and GitHub Copilot browser connections remain available.
+• Fixed Copilot connection startup and verified that its isolated runtime launches without real credentials.
 • Copilot checks included allowance before each turn and stops if paid overages are enabled, allowance is exhausted, or quota cannot be verified.
 • Google API setup is disabled because it uses billing separate from the Google AI plan. Open Gemini launches Google's own app.
 • Existing credentials, learner files, model choices, and settings are preserved.
