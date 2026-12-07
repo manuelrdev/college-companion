@@ -1,5 +1,9 @@
 use crate::{
     error::{AppError, Result},
+    library::{
+        self,
+        records::{Membership, Semester, SemesterInput, SemesterStatus},
+    },
     records::*,
     storage::{atomic_json, read_json, safe_join, write_revision},
 };
@@ -26,6 +30,10 @@ struct Settings {
     root: Option<PathBuf>,
     classes: Vec<ClassLocation>,
     active_class_id: Option<Uuid>,
+    #[serde(default)]
+    active_semester_id: Option<Uuid>,
+    #[serde(default)]
+    self_study: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -35,6 +43,8 @@ impl Default for Settings {
             root: None,
             classes: vec![],
             active_class_id: None,
+            active_semester_id: None,
+            self_study: false,
         }
     }
 }
@@ -66,7 +76,18 @@ pub struct ClassSummary {
     pub chain_count: usize,
     pub session_count: usize,
     pub index_ready: bool,
+    pub semester_id: Option<Uuid>,
+    pub read_only: bool,
 }
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SemesterSummary {
+    #[serde(flatten)]
+    pub record: Semester,
+    pub class_count: usize,
+    pub display_path: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Bootstrap {
@@ -76,6 +97,12 @@ pub struct Bootstrap {
     pub active_class_id: Option<Uuid>,
     pub warnings: Vec<String>,
     pub app_version: String,
+    pub library_id: Option<Uuid>,
+    pub semesters: Vec<SemesterSummary>,
+    pub active_semester_id: Option<Uuid>,
+    pub self_study: bool,
+    pub migration_required: bool,
+    pub workspace_path: Option<String>,
 }
 
 pub struct VaultService {
@@ -90,6 +117,7 @@ pub struct VaultService {
 impl VaultService {
     pub fn chat_context(&self, class_id: Uuid) -> Result<(PathBuf, Profile, ClassRecord, Uuid)> {
         let path = self.class_path(class_id)?;
+        library::ensure_writable_class(&path)?;
         let root = self.require_root()?;
         let profile = self.read_profile(&root)?.ok_or_else(|| {
             AppError::new(
@@ -128,6 +156,42 @@ impl VaultService {
         } else {
             Settings::default()
         };
+        let device_path = support.join("device.json");
+        #[derive(serde::Serialize, serde::Deserialize)]
+        #[serde(rename_all = "camelCase", deny_unknown_fields)]
+        struct Device {
+            schema_version: u32,
+            id: Uuid,
+            name: String,
+        }
+        let mut settings = settings;
+        if device_path.try_exists()? {
+            let device: Device = read_json(&device_path)?;
+            settings.device_id = device.id;
+        } else {
+            atomic_json(
+                &device_path,
+                &Device {
+                    schema_version: 1,
+                    id: settings.device_id,
+                    name: "My Mac".into(),
+                },
+                false,
+            )?;
+        }
+        if let Some(root) = settings.root.as_mut() {
+            if let Ok(canonical) = fs::canonicalize(&root) {
+                *root = canonical;
+            }
+        }
+        for class in &mut settings.classes {
+            if let Ok(canonical) = fs::canonicalize(&class.path) {
+                class.path = canonical;
+            }
+        }
+        if let Some(root) = &settings.root {
+            library::write::register(root, &support)?;
+        }
         Ok(Self {
             support,
             cache,
@@ -191,7 +255,7 @@ impl VaultService {
         if !path.try_exists()? {
             return Ok(None);
         }
-        let profile: Profile = read_json(&path)?;
+        let profile: Profile = crate::storage::read_json_versions(&path, &[1, 2])?;
         profile.validate()?;
         Ok(Some(profile))
     }
@@ -213,7 +277,8 @@ impl VaultService {
         fs::create_dir_all(&root)?;
         let profile = Profile::new(input, self.settings.device_id)?;
         write_revision(&root, "profile.json", &profile, None)?;
-        self.adopt_root(root)?;
+        self.adopt_root(root.clone())?;
+        self.initialize_library(&root)?;
         self.pending_roots.remove(handle);
         self.bootstrap()
     }
@@ -236,6 +301,7 @@ impl VaultService {
             self.settings.classes.clear();
             self.settings.active_class_id = None;
         }
+        library::write::register(&root, &self.support)?;
         self.settings.root = Some(root);
         self.recovery_warning = None;
         self.save_settings()
@@ -297,29 +363,76 @@ impl VaultService {
             },
             None => None,
         };
-        let mut candidates = self.settings.classes.clone();
-        if profile.is_some() {
-            if let Some(root) = &self.settings.root {
-                for entry in fs::read_dir(root)? {
-                    let entry = entry?;
-                    if entry.file_type()?.is_dir()
-                        && !entry.file_name().to_string_lossy().starts_with('.')
-                        && entry.path().join("class.json").try_exists()?
-                        && !candidates.iter().any(|c| c.path == entry.path())
-                    {
-                        match Self::load_class(&entry.path()) {
-                            Ok(record) => candidates.push(ClassLocation {
-                                id: record.id,
-                                path: entry.path(),
-                            }),
-                            Err(error) => warnings.push(format!(
-                                "{}: {}",
-                                entry.file_name().to_string_lossy(),
-                                error.message
-                            )),
-                        }
-                    }
+        let mut library_record = None;
+        let mut semester_records = vec![];
+        if let (Some(root), Some(_)) = (&self.settings.root, &profile) {
+            library_record = library::load(root)?;
+            if let Some(library) = &library_record {
+                semester_records = library::semesters(root, library)?;
+                if let Err(error) =
+                    library::write::reconcile(root, library, self.settings.device_id)
+                {
+                    warnings.push(format!(
+                        "Change tracking will retry when all library files are available: {}",
+                        error.message
+                    ));
                 }
+            }
+        }
+        let candidates = if let (Some(root), Some(library)) = (&self.settings.root, &library_record)
+        {
+            library
+                .classes
+                .iter()
+                .map(|c| {
+                    Ok(ClassLocation {
+                        id: c.id,
+                        path: safe_join(root, &c.path)?,
+                    })
+                })
+                .collect::<Result<Vec<_>>>()?
+        } else {
+            self.legacy_candidates(&mut warnings)?
+        };
+        let mut semesters: Vec<_> = semester_records
+            .iter()
+            .map(|(path, record)| SemesterSummary {
+                record: record.clone(),
+                class_count: library_record.as_ref().map_or(0, |l| {
+                    l.classes
+                        .iter()
+                        .filter(|c| c.semester_id == Some(record.id))
+                        .count()
+                }),
+                display_path: self
+                    .settings
+                    .root
+                    .as_ref()
+                    .unwrap()
+                    .join(path)
+                    .display()
+                    .to_string(),
+            })
+            .collect();
+        semesters.sort_by(|a, b| {
+            b.record
+                .start_date
+                .cmp(&a.record.start_date)
+                .then_with(|| b.record.created_at.cmp(&a.record.created_at))
+        });
+        if library_record.is_some()
+            && !self.settings.self_study
+            && !semesters
+                .iter()
+                .any(|s| Some(s.record.id) == self.settings.active_semester_id)
+        {
+            self.settings.active_semester_id = semesters
+                .iter()
+                .find(|s| s.record.status == SemesterStatus::Active)
+                .or_else(|| semesters.first())
+                .map(|s| s.record.id);
+            if self.settings.active_semester_id.is_none() {
+                self.settings.self_study = true;
             }
         }
         let mut classes = vec![];
@@ -332,13 +445,14 @@ impl VaultService {
                             warnings.push(format!("Two folders have the same class ID for {}. Only one is shown; neither was changed.", record.title));
                             continue;
                         }
-                        let index_ready = match crate::index::initialize(&self.cache, &record) {
-                            Ok(()) => true,
-                            Err(error) => {
-                                warnings.push(error.message);
-                                false
-                            }
-                        };
+                        let index_ready =
+                            match crate::index::initialize(&self.cache, &record, &location.path) {
+                                Ok(()) => true,
+                                Err(error) => {
+                                    warnings.push(error.message);
+                                    false
+                                }
+                            };
                         classes.push(ClassSummary {
                             id: record.id,
                             title: record.title,
@@ -355,6 +469,19 @@ impl VaultService {
                             chain_count: count_files(&location.path, "memory/chains", "md")?,
                             session_count: count_files(&location.path, "sessions", "json")?,
                             index_ready,
+                            semester_id: library_record
+                                .as_ref()
+                                .and_then(|l| l.classes.iter().find(|c| c.id == record.id))
+                                .and_then(|c| c.semester_id),
+                            read_only: library_record
+                                .as_ref()
+                                .and_then(|l| l.classes.iter().find(|c| c.id == record.id))
+                                .and_then(|c| c.semester_id)
+                                .is_some_and(|id| {
+                                    semester_records.iter().any(|(_, s)| {
+                                        s.id == id && s.status == SemesterStatus::Archived
+                                    })
+                                }),
                         });
                     }
                     Ok(_) => warnings.push(
@@ -372,15 +499,67 @@ impl VaultService {
         let active = self
             .settings
             .active_class_id
-            .filter(|id| classes.iter().any(|class| class.id == *id))
-            .or_else(|| classes.first().map(|class| class.id));
+            .filter(|id| {
+                classes.iter().any(|class| {
+                    class.id == *id
+                        && (library_record.is_none()
+                            || class.semester_id
+                                == self
+                                    .settings
+                                    .active_semester_id
+                                    .filter(|_| !self.settings.self_study))
+                })
+            })
+            .or_else(|| {
+                classes
+                    .iter()
+                    .find(|c| {
+                        library_record.is_none()
+                            || c.semester_id
+                                == self
+                                    .settings
+                                    .active_semester_id
+                                    .filter(|_| !self.settings.self_study)
+                    })
+                    .map(|class| class.id)
+            });
+        self.settings.active_class_id = active;
+        if profile.is_some() {
+            self.save_settings()?;
+        }
         Ok(Bootstrap {
-            profile,
+            profile: profile.clone(),
             root_path: self.settings.root.as_ref().map(|p| p.display().to_string()),
             classes,
             active_class_id: active,
             warnings,
             app_version: env!("CARGO_PKG_VERSION").into(),
+            library_id: library_record.as_ref().map(|l| l.id),
+            semesters,
+            active_semester_id: self
+                .settings
+                .active_semester_id
+                .filter(|_| !self.settings.self_study),
+            self_study: self.settings.self_study,
+            migration_required: profile.is_some() && library_record.is_none(),
+            workspace_path: if let (Some(root), Some(l)) = (&self.settings.root, &library_record) {
+                // Archived workspace paths are valid for revealing, even though writing is gated.
+                let relative = self
+                    .settings
+                    .active_semester_id
+                    .filter(|_| !self.settings.self_study)
+                    .and_then(|id| {
+                        semester_records
+                            .iter()
+                            .find(|(_, s)| s.id == id)
+                            .map(|(p, _)| format!("{p}/classes"))
+                    })
+                    .unwrap_or_else(|| "self-study".into());
+                let _ = l;
+                Some(safe_join(root, &relative)?.display().to_string())
+            } else {
+                self.settings.root.as_ref().map(|p| p.display().to_string())
+            },
         })
     }
 
@@ -405,22 +584,290 @@ impl VaultService {
         })
     }
 
+    fn legacy_candidates(&self, warnings: &mut Vec<String>) -> Result<Vec<ClassLocation>> {
+        let mut candidates = self.settings.classes.clone();
+        if let Some(root) = &self.settings.root {
+            for parent in [root.clone(), root.join("classes")] {
+                if !parent.try_exists()? {
+                    continue;
+                }
+                if fs::symlink_metadata(&parent)?.file_type().is_symlink() {
+                    return Err(AppError::new(
+                        "unsafe_path",
+                        "Choose the original library folders, not linked folders.",
+                    ));
+                }
+                for entry in fs::read_dir(parent)? {
+                    let entry = entry?;
+                    if entry.file_type()?.is_dir()
+                        && !entry.file_name().to_string_lossy().starts_with('.')
+                        && entry.path().join("class.json").try_exists()?
+                        && !candidates.iter().any(|c| c.path == entry.path())
+                    {
+                        match Self::load_class(&entry.path()) {
+                            Ok(record) => candidates.push(ClassLocation {
+                                id: record.id,
+                                path: entry.path(),
+                            }),
+                            Err(error) => warnings.push(format!(
+                                "{}: {}",
+                                entry.file_name().to_string_lossy(),
+                                error.message
+                            )),
+                        }
+                    }
+                }
+            }
+        }
+        Ok(candidates)
+    }
+
+    fn initialize_library(&mut self, root: &Path) -> Result<()> {
+        use chrono::Datelike;
+        if library::load(root)?.is_some() {
+            return Ok(());
+        }
+        let now = chrono::Utc::now();
+        let input = SemesterInput {
+            label: format!(
+                "{} {}",
+                if now.month() < 7 { "Spring" } else { "Fall" },
+                now.year()
+            ),
+            start_date: None,
+            end_date: None,
+        };
+        let preview = library::migration::preview(
+            root,
+            root,
+            &self.support,
+            self.settings.device_id,
+            input,
+            vec![],
+        )?;
+        let (_, record) = library::migration::apply(root, &self.support, preview.token)?;
+        self.settings.active_semester_id = library::semesters(root, &record)?
+            .first()
+            .map(|(_, s)| s.id);
+        self.settings.self_study = false;
+        self.save_settings()
+    }
+
+    pub fn migration_preview(
+        &mut self,
+        input: SemesterInput,
+        restart: bool,
+        destination_handle: Option<String>,
+    ) -> Result<library::migration::MigrationPreview> {
+        let root = self.require_root()?;
+        if restart {
+            library::migration::discard_stale_preview(&root, &self.support)?;
+        }
+        let mut warnings = vec![];
+        let candidates = self.legacy_candidates(&mut warnings)?;
+        if !warnings.is_empty() {
+            return Err(AppError::new("migration_review", warnings.join(" ")));
+        }
+        let classes = candidates
+            .into_iter()
+            .map(|c| Ok((c.path.clone(), Self::load_class(&c.path)?)))
+            .collect::<Result<Vec<_>>>()?;
+        let destination = match destination_handle {
+            Some(handle) => self.selected_root(&handle)?,
+            None => root.clone(),
+        };
+        library::migration::preview(
+            &root,
+            &destination,
+            &self.support,
+            self.settings.device_id,
+            input,
+            classes,
+        )
+    }
+    pub fn migrate(&mut self, token: Uuid) -> Result<Bootstrap> {
+        let root = self.require_root()?;
+        let (destination, record) = library::migration::apply(&root, &self.support, token)?;
+        let active = self.settings.active_class_id;
+        self.adopt_root(destination.clone())?;
+        self.settings.active_class_id = active;
+        self.settings.active_semester_id = library::semesters(&destination, &record)?
+            .first()
+            .map(|(_, s)| s.id);
+        self.settings.self_study = false;
+        self.save_settings()?;
+        self.bootstrap()
+    }
+    pub fn semester_list(&mut self) -> Result<Vec<SemesterSummary>> {
+        Ok(self.bootstrap()?.semesters)
+    }
+    pub fn semester_create(&mut self, input: SemesterInput) -> Result<Bootstrap> {
+        let root = self.require_root()?;
+        let mut record = library::load(&root)?.ok_or_else(|| {
+            AppError::new(
+                "migration_required",
+                "Organize your existing library into semesters first.",
+            )
+        })?;
+        let semester = Semester::new(input, self.settings.device_id)?;
+        let folder = format!(
+            "semesters/{}--{}",
+            library::migration::slug(&semester.label),
+            &semester.id.to_string()[..8]
+        );
+        let stage = safe_join(&root, &format!(".cc-new-semester-{}", semester.id))?;
+        fs::create_dir(&stage)?;
+        fs::create_dir(stage.join("classes"))?;
+        write_revision(&stage, "semester.json", &semester, None)?;
+        fs::rename(&stage, safe_join(&root, &folder)?)?;
+        let expected = record.next(self.settings.device_id);
+        record.semesters.push(folder);
+        write_revision(&root, "library.json", &record, Some(expected))?;
+        self.settings.active_semester_id = Some(semester.id);
+        self.settings.self_study = false;
+        self.settings.active_class_id = None;
+        self.save_settings()?;
+        self.bootstrap()
+    }
+    pub fn workspace_select(&mut self, id: Option<Uuid>) -> Result<Bootstrap> {
+        let root = self.require_root()?;
+        let record = library::load(&root)?
+            .ok_or_else(|| AppError::new("migration_required", "Organize the library first."))?;
+        if let Some(id) = id {
+            if !library::semesters(&root, &record)?
+                .iter()
+                .any(|(_, s)| s.id == id)
+            {
+                return Err(AppError::new(
+                    "unknown_semester",
+                    "This semester is unavailable.",
+                ));
+            }
+        }
+        self.settings.active_semester_id = id;
+        self.settings.self_study = id.is_none();
+        self.settings.active_class_id = None;
+        self.save_settings()?;
+        self.bootstrap()
+    }
+    pub fn semester_set_status(
+        &mut self,
+        id: Uuid,
+        status: SemesterStatus,
+        expected: Uuid,
+    ) -> Result<Bootstrap> {
+        let root = self.require_root()?;
+        let record = library::load(&root)?
+            .ok_or_else(|| AppError::new("migration_required", "Organize the library first."))?;
+        let (path, mut semester) = library::semesters(&root, &record)?
+            .into_iter()
+            .find(|(_, s)| s.id == id)
+            .ok_or_else(|| AppError::new("unknown_semester", "This semester is unavailable."))?;
+        semester.parent_revision_ids = vec![expected];
+        semester.revision_id = Uuid::new_v4();
+        semester.writer_device_id = self.settings.device_id;
+        semester.updated_at = chrono::Utc::now();
+        semester.status = status;
+        write_revision(
+            &safe_join(&root, &path)?,
+            "semester.json",
+            &semester,
+            Some(expected),
+        )?;
+        self.bootstrap()
+    }
+    pub fn semester_path(&self, id: Uuid) -> Result<PathBuf> {
+        let root = self.require_root()?;
+        let record = library::load(&root)?
+            .ok_or_else(|| AppError::new("migration_required", "Organize the library first."))?;
+        let (path, _) = library::semesters(&root, &record)?
+            .into_iter()
+            .find(|(_, s)| s.id == id)
+            .ok_or_else(|| AppError::new("unknown_semester", "This semester is unavailable."))?;
+        safe_join(&root, &path)
+    }
+    pub fn search_library(
+        &mut self,
+        query: String,
+        scope: crate::index::SearchScope,
+        class_id: Option<Uuid>,
+    ) -> Result<Vec<crate::index::SearchHit>> {
+        let data = self.bootstrap()?;
+        if query.trim().is_empty() {
+            return Ok(vec![]);
+        }
+        if query.len() > 500 {
+            return Err(AppError::new(
+                "invalid_query",
+                "Search for up to 500 characters.",
+            ));
+        }
+        let classes: Vec<_> = data
+            .classes
+            .iter()
+            .filter(|c| match scope {
+                crate::index::SearchScope::Class => Some(c.id) == class_id,
+                crate::index::SearchScope::Semester => {
+                    data.migration_required || c.semester_id == data.active_semester_id
+                }
+                crate::index::SearchScope::IncludePast => true,
+            })
+            .collect();
+        // A caller cannot query an arbitrary class ID outside this library.
+        if scope == crate::index::SearchScope::Class
+            && !data.classes.iter().any(|c| Some(c.id) == class_id)
+        {
+            return Err(AppError::new(
+                "unknown_class",
+                "Select a class to search it.",
+            ));
+        }
+        let mut hits = vec![];
+        for class in classes {
+            hits.extend(crate::index::search(&self.cache, class, &query)?);
+            if hits.len() >= 80 {
+                break;
+            }
+        }
+        hits.truncate(80);
+        Ok(hits)
+    }
+
     pub fn create_class(
         &mut self,
         input: ClassInput,
         parent_handle: Option<&str>,
     ) -> Result<Bootstrap> {
         let default_root = self.require_root()?;
-        let root = match parent_handle {
-            Some(handle) => self
-                .pending_class_parents
-                .get(handle)
-                .cloned()
-                .ok_or_else(|| {
-                    AppError::new("selection_expired", "Choose the class folder again.")
-                })?,
-            None => default_root,
+        let managed = library::load(&default_root)?;
+        let root = if let Some(library) = &managed {
+            if parent_handle.is_some() {
+                return Err(AppError::new(
+                    "managed_workspace",
+                    "New classes belong inside the selected semester or Self-Study workspace.",
+                ));
+            }
+            library::workspace_path(
+                &default_root,
+                library,
+                self.settings
+                    .active_semester_id
+                    .filter(|_| !self.settings.self_study),
+            )?
+        } else {
+            match parent_handle {
+                Some(handle) => {
+                    self.pending_class_parents
+                        .get(handle)
+                        .cloned()
+                        .ok_or_else(|| {
+                            AppError::new("selection_expired", "Choose the class folder again.")
+                        })?
+                }
+                None => default_root.clone(),
+            }
         };
+        fs::create_dir_all(&root)?;
         let record = ClassRecord::new(input, self.settings.device_id)?;
         let slug = slug(&record.title);
         let folder = format!("{}--{}", slug, &record.id.to_string()[..8]);
@@ -457,6 +904,22 @@ impl VaultService {
             let _ = fs::remove_dir_all(&staging);
             return Err(error);
         }
+        if let Some(mut library) = managed {
+            let expected = library.next(self.settings.device_id);
+            library.classes.push(Membership {
+                id: record.id,
+                semester_id: self
+                    .settings
+                    .active_semester_id
+                    .filter(|_| !self.settings.self_study),
+                path: destination
+                    .strip_prefix(&default_root)
+                    .map_err(|_| AppError::new("unsafe_path", "Class escaped the library."))?
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            });
+            write_revision(&default_root, "library.json", &library, Some(expected))?;
+        }
         self.settings.classes.push(ClassLocation {
             id: record.id,
             path: destination,
@@ -470,9 +933,92 @@ impl VaultService {
     }
 
     pub fn open_class(&mut self, path: &Path) -> Result<Bootstrap> {
-        self.require_root()?;
+        let root = self.require_root()?;
         let path = fs::canonicalize(path)?;
         let record = Self::load_class(&path)?;
+        if let Some(mut library) = library::load(&root)? {
+            if let Some(member) = library.classes.iter().find(|c| c.id == record.id) {
+                if safe_join(&root, &member.path)? != path {
+                    return Err(AppError::new("duplicate_class","This class already has a managed copy in your library. Open that copy instead; both folders are preserved."));
+                }
+                return self.select_class(record.id);
+            }
+            if root.starts_with(&path) {
+                return Err(AppError::new(
+                    "nested_library",
+                    "A class folder cannot contain the library itself.",
+                ));
+            }
+            let parent = library::workspace_path(
+                &root,
+                &library,
+                self.settings
+                    .active_semester_id
+                    .filter(|_| !self.settings.self_study),
+            )?;
+            fs::create_dir_all(&parent)?;
+            let destination = parent.join(format!(
+                "{}--{}",
+                library::migration::slug(&record.title),
+                &record.id.to_string()[..8]
+            ));
+            let staging = parent.join(format!(".cc-import-{}", Uuid::new_v4()));
+            fs::create_dir(&staging)?;
+            library::write::copy_directories(&path, &staging)?;
+            let mut files = vec![];
+            for entry in fs::read_dir(&path)? {
+                let entry = entry?;
+                let name = entry.file_name().to_string_lossy().to_string();
+                if name == ".DS_Store"
+                    || name.starts_with(".cc-")
+                    || name == "cache"
+                    || name == "search.sqlite"
+                {
+                    continue;
+                }
+                library::write::tree(&path, &name, &mut files)?;
+            }
+            for file in files {
+                let target = safe_join(&staging, &file.path)?;
+                fs::create_dir_all(target.parent().unwrap())?;
+                fs::copy(safe_join(&path, &file.path)?, &target)?;
+                fs::File::open(&target)?.sync_all()?;
+                if library::write::hash(&target)? != (file.sha256, file.size) {
+                    return Err(AppError::new(
+                        "import_changed",
+                        "The source changed during import. Its original files are preserved.",
+                    ));
+                }
+            }
+            if destination.try_exists()? {
+                return Err(AppError::new(
+                    "folder_exists",
+                    "A class copy already exists here. Its files were preserved.",
+                ));
+            }
+            fs::rename(&staging, &destination)?;
+            let expected = library.next(self.settings.device_id);
+            library.classes.push(Membership {
+                id: record.id,
+                semester_id: self
+                    .settings
+                    .active_semester_id
+                    .filter(|_| !self.settings.self_study),
+                path: destination
+                    .strip_prefix(&root)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            });
+            write_revision(&root, "library.json", &library, Some(expected))?;
+            self.settings.classes.push(ClassLocation {
+                id: record.id,
+                path: destination,
+            });
+            self.settings.active_class_id = Some(record.id);
+            self.save_settings()?;
+            return self.bootstrap();
+        }
         if let Some(known) = self.settings.classes.iter().find(|c| c.id == record.id) {
             if known.path != path && known.path.try_exists()? {
                 return Err(AppError::new("duplicate_class", "Another folder with this class ID is already registered. Its files have not been changed."));
@@ -490,6 +1036,12 @@ impl VaultService {
 
     pub fn select_class(&mut self, id: Uuid) -> Result<Bootstrap> {
         self.class_path(id)?;
+        if let Some(library) = library::load(&self.require_root()?)? {
+            if let Some(member) = library.classes.iter().find(|c| c.id == id) {
+                self.settings.active_semester_id = member.semester_id;
+                self.settings.self_study = member.semester_id.is_none();
+            }
+        }
         self.settings.active_class_id = Some(id);
         self.save_settings()?;
         self.bootstrap()
@@ -529,6 +1081,9 @@ impl VaultService {
             .read_profile(&root)?
             .ok_or_else(|| AppError::new("missing_profile", "The learner profile is missing."))?;
         let mut next = Profile::new(input, self.settings.device_id)?;
+        next.schema_version = previous.schema_version;
+        next.school_website_url = previous.school_website_url;
+        next.active_theme_id = previous.active_theme_id;
         next.id = previous.id;
         next.created_at = previous.created_at;
         next.parent_revision_ids = vec![expected];
@@ -585,6 +1140,377 @@ fn count_files(root: &Path, relative: &str, extension: &str) -> Result<usize> {
 mod tests {
     use super::*;
     use crate::storage::tests::input;
+
+    fn class_input(title: &str) -> ClassInput {
+        ClassInput {
+            title: title.into(),
+            course_code: String::new(),
+            description: String::new(),
+            accent: Accent::Indigo,
+        }
+    }
+    fn legacy() -> (tempfile::TempDir, VaultService, Vec<PathBuf>) {
+        let env = tempfile::tempdir().unwrap();
+        let root = env.path().join("College Companion");
+        let support = env.path().join("support");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&support).unwrap();
+        let device = Uuid::new_v4();
+        let profile = Profile::new(input(), device).unwrap();
+        write_revision(&root, "profile.json", &profile, None).unwrap();
+        let paths = vec![root.join("classes/logic"), env.path().join("external-math")];
+        let mut registered = vec![];
+        for (i, path) in paths.iter().enumerate() {
+            fs::create_dir_all(path.join("notes")).unwrap();
+            fs::create_dir_all(path.join("sessions")).unwrap();
+            let class = ClassRecord::new(
+                class_input(if i == 0 { "Logic Circuits" } else { "Calculus" }),
+                device,
+            )
+            .unwrap();
+            write_revision(path, "class.json", &class, None).unwrap();
+            fs::write(
+                path.join("notes/source.md"),
+                format!("Original learner note {i}: truth tables"),
+            )
+            .unwrap();
+            let now = chrono::Utc::now();
+            let session = crate::ai::Session {
+                schema_version: 1,
+                id: Uuid::new_v4(),
+                revision_id: Uuid::new_v4(),
+                parent_revision_ids: vec![],
+                writer_device_id: device,
+                created_at: now,
+                updated_at: now,
+                class_id: class.id,
+                title: "Saved truth tables session".into(),
+                intent: None,
+                messages: vec![],
+            };
+            write_revision(
+                path,
+                &format!("sessions/{}.json", session.id),
+                &session,
+                None,
+            )
+            .unwrap();
+            registered.push(ClassLocation {
+                id: class.id,
+                path: path.clone(),
+            });
+        }
+        let settings = Settings {
+            root: Some(root),
+            classes: registered,
+            device_id: device,
+            ..Settings::default()
+        };
+        atomic_json(&support.join("settings.json"), &settings, false).unwrap();
+        let service = VaultService::new(support, env.path().join("cache")).unwrap();
+        (env, service, paths)
+    }
+    #[test]
+    fn legacy_migration_copies_external_classes_and_preserves_ids_history_and_originals() {
+        let (env, mut service, originals) = legacy();
+        let before = service.bootstrap().unwrap();
+        assert!(before.migration_required);
+        let plan = service
+            .migration_preview(
+                SemesterInput {
+                    label: "Spring 2027".into(),
+                    start_date: None,
+                    end_date: None,
+                },
+                false,
+                None,
+            )
+            .unwrap();
+        assert_eq!(plan.classes.len(), 2);
+        let after = service.migrate(plan.token).unwrap();
+        assert!(!after.migration_required);
+        assert_eq!(
+            before.profile.as_ref().unwrap().id,
+            after.profile.as_ref().unwrap().id
+        );
+        assert_eq!(after.profile.as_ref().unwrap().schema_version, 2);
+        assert_eq!(after.semesters[0].record.label, "Spring 2027");
+        for original in originals {
+            let class = VaultService::load_class(&original).unwrap();
+            let copied = after.classes.iter().find(|c| c.id == class.id).unwrap();
+            let mut files = vec![];
+            for entry in fs::read_dir(&original).unwrap() {
+                let entry = entry.unwrap();
+                library::write::tree(&original, &entry.file_name().to_string_lossy(), &mut files)
+                    .unwrap();
+            }
+            for file in files {
+                assert_eq!(
+                    fs::read(original.join(&file.path)).unwrap(),
+                    fs::read(PathBuf::from(&copied.display_path).join(&file.path)).unwrap()
+                );
+            }
+            assert_eq!(copied.session_count, 1);
+        }
+        let root = PathBuf::from(after.root_path.unwrap());
+        let manifest: library::write::Manifest =
+            read_json(&root.join("sync/manifest.json")).unwrap();
+        assert!(manifest.files.keys().all(|p| !p.contains("device.json")
+            && !p.contains("search.sqlite")
+            && !p.contains("external-math")));
+        assert!(env.path().join("support/device.json").is_file());
+        assert!(!root.join("sync/device.json").exists());
+        // A different device discovers membership from portable relative paths.
+        let mut other = VaultService::new(
+            env.path().join("other-support"),
+            env.path().join("other-cache"),
+        )
+        .unwrap();
+        let selection = other.choose_root(&root).unwrap();
+        let opened = other.open_library(&selection.handle).unwrap();
+        assert_eq!(opened.classes.len(), 2);
+        assert_eq!(opened.library_id, after.library_id);
+    }
+    #[test]
+    fn migration_can_relocate_a_library_outside_a_semester_folder_without_changing_originals() {
+        let (env, mut service, originals) = legacy();
+        let source = service.require_root().unwrap();
+        let original_profile = fs::read(source.join("profile.json")).unwrap();
+        let parent = env.path().join("new-local-home");
+        fs::create_dir(&parent).unwrap();
+        let target = service.choose_root(&parent).unwrap();
+        let plan = service
+            .migration_preview(
+                SemesterInput {
+                    label: "Spring 2027".into(),
+                    start_date: None,
+                    end_date: None,
+                },
+                false,
+                Some(target.handle),
+            )
+            .unwrap();
+        assert!(plan
+            .destination_path
+            .ends_with("new-local-home/College Companion"));
+        let result = service.migrate(plan.token).unwrap();
+        assert_ne!(
+            result.root_path.as_ref().unwrap(),
+            &source.display().to_string()
+        );
+        assert_eq!(
+            fs::read(source.join("profile.json")).unwrap(),
+            original_profile
+        );
+        assert!(originals.iter().all(|p| p.join("class.json").is_file()));
+        assert_eq!(result.classes.len(), 2);
+        assert!(service.chat_context(result.classes[0].id).is_ok());
+    }
+    #[test]
+    fn migration_rejects_stale_sources_and_resumes_after_semester_publication() {
+        let (_env, mut service, originals) = legacy();
+        let input = SemesterInput {
+            label: "Fall 2026".into(),
+            start_date: None,
+            end_date: None,
+        };
+        let plan = service
+            .migration_preview(input.clone(), false, None)
+            .unwrap();
+        fs::write(
+            originals[0].join("notes/source.md"),
+            "Changed after preview",
+        )
+        .unwrap();
+        assert_eq!(
+            service.migrate(plan.token).unwrap_err().code,
+            "migration_stale"
+        );
+        let plan = service.migration_preview(input, true, None).unwrap();
+        // Simulate a process exit after publishing the verified semester shell.
+        let root = service.require_root().unwrap();
+        let receipt = fs::read_dir(service.support.join("migrations"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| {
+                p.extension().is_some_and(|e| e == "json")
+                    && !p.to_string_lossy().contains("recovery-")
+            })
+            .unwrap();
+        let value: serde_json::Value = read_json(&receipt).unwrap();
+        let relative = value["library"]["semesters"][0].as_str().unwrap();
+        fs::create_dir_all(root.join(relative).join("classes")).unwrap();
+        atomic_json(
+            &root.join(relative).join("semester.json"),
+            &value["semester"],
+            false,
+        )
+        .unwrap();
+        let result = service.migrate(plan.token).unwrap();
+        assert_eq!(result.classes.len(), 2);
+        let repeated = service.migrate(plan.token).unwrap();
+        assert_eq!(repeated.library_id, result.library_id);
+        assert_eq!(
+            fs::read_to_string(originals[0].join("notes/source.md")).unwrap(),
+            "Changed after preview"
+        );
+    }
+    #[test]
+    fn scopes_isolate_semesters_and_self_study_and_archives_block_writes() {
+        let (_env, mut service, _) = legacy();
+        let plan = service
+            .migration_preview(
+                SemesterInput {
+                    label: "Old term".into(),
+                    start_date: None,
+                    end_date: None,
+                },
+                false,
+                None,
+            )
+            .unwrap();
+        let old = service.migrate(plan.token).unwrap();
+        let old_sem = old.semesters[0].record.clone();
+        let old_class = old.classes[0].id;
+        service
+            .semester_create(SemesterInput {
+                label: "New term".into(),
+                start_date: None,
+                end_date: None,
+            })
+            .unwrap();
+        let current = service
+            .create_class(class_input("Current term"), None)
+            .unwrap();
+        let id = current.active_class_id.unwrap();
+        let path = service.class_path(id).unwrap();
+        fs::create_dir(path.join("notes")).unwrap();
+        fs::write(
+            path.join("notes/current.md"),
+            "Truth tables belong in current search",
+        )
+        .unwrap();
+        assert_eq!(
+            service
+                .search_library("truth".into(), crate::index::SearchScope::Semester, None)
+                .unwrap()
+                .len(),
+            1
+        );
+        assert!(service
+            .search_library("truth".into(), crate::index::SearchScope::IncludePast, None)
+            .unwrap()
+            .iter()
+            .any(|h| h.class_id == old_class));
+        assert!(service
+            .search_library(
+                "truth".into(),
+                crate::index::SearchScope::Class,
+                Some(old_class)
+            )
+            .unwrap()
+            .iter()
+            .all(|h| h.class_id == old_class));
+        assert!(service
+            .search_library(
+                "truth".into(),
+                crate::index::SearchScope::Class,
+                Some(Uuid::new_v4())
+            )
+            .is_err());
+        assert!(service
+            .search_library(
+                "\" OR *".into(),
+                crate::index::SearchScope::IncludePast,
+                None
+            )
+            .is_ok());
+        service.workspace_select(None).unwrap();
+        assert!(service
+            .search_library("truth".into(), crate::index::SearchScope::Semester, None)
+            .unwrap()
+            .is_empty());
+        service
+            .semester_set_status(old_sem.id, SemesterStatus::Archived, old_sem.revision_id)
+            .unwrap();
+        let selected = service.select_class(old_class).unwrap();
+        assert!(
+            selected
+                .classes
+                .iter()
+                .find(|c| c.id == old_class)
+                .unwrap()
+                .read_only
+        );
+        assert_eq!(
+            service.chat_context(old_class).unwrap_err().code,
+            "archived_semester"
+        );
+        assert_eq!(
+            service
+                .create_class(class_input("Blocked"), None)
+                .unwrap_err()
+                .code,
+            "archived_semester"
+        );
+        let archived = selected
+            .semesters
+            .iter()
+            .find(|s| s.record.id == old_sem.id)
+            .unwrap();
+        assert!(service
+            .semester_set_status(old_sem.id, SemesterStatus::Active, old_sem.revision_id)
+            .is_err());
+        service
+            .semester_set_status(
+                old_sem.id,
+                SemesterStatus::Active,
+                archived.record.revision_id,
+            )
+            .unwrap();
+        assert!(service.chat_context(old_class).is_ok());
+    }
+    #[test]
+    fn manifest_reconciles_changes_and_deletions_but_not_incomplete_scans() {
+        let (_env, mut service, _) = legacy();
+        let plan = service
+            .migration_preview(
+                SemesterInput {
+                    label: "Term".into(),
+                    start_date: None,
+                    end_date: None,
+                },
+                false,
+                None,
+            )
+            .unwrap();
+        let data = service.migrate(plan.token).unwrap();
+        let root = PathBuf::from(data.root_path.unwrap());
+        let class = &data.classes[0];
+        let path = PathBuf::from(&class.display_path).join("notes/source.md");
+        let relative = path
+            .strip_prefix(&root)
+            .unwrap()
+            .to_string_lossy()
+            .to_string();
+        let first: library::write::Manifest = read_json(&root.join("sync/manifest.json")).unwrap();
+        fs::write(&path, "Updated learner note").unwrap();
+        service.bootstrap().unwrap();
+        let second: library::write::Manifest = read_json(&root.join("sync/manifest.json")).unwrap();
+        assert_eq!(
+            second.files[&relative].parent_revision_ids,
+            vec![first.files[&relative].revision_id]
+        );
+        fs::remove_file(&path).unwrap();
+        service.bootstrap().unwrap();
+        let third: library::write::Manifest = read_json(&root.join("sync/manifest.json")).unwrap();
+        assert!(third.files[&relative].tombstone);
+        let folder = PathBuf::from(&data.classes[1].display_path);
+        fs::rename(&folder, folder.with_extension("temporarily-unavailable")).unwrap();
+        let bytes = fs::read(root.join("sync/manifest.json")).unwrap();
+        assert!(!service.bootstrap().unwrap().warnings.is_empty());
+        assert_eq!(bytes, fs::read(root.join("sync/manifest.json")).unwrap());
+    }
 
     #[test]
     fn onboarding_class_creation_restart_and_cache_rebuild() {
@@ -706,9 +1632,20 @@ mod tests {
         service
             .finish_onboarding(&selected.handle, input())
             .unwrap();
-        let invalid = env.path().join("College Companion/broken-class");
+        let root = env.path().join("College Companion");
+        let mut library = library::load(&root).unwrap().unwrap();
+        let relative = format!("{}/classes/broken-class", library.semesters[0]);
+        let invalid = root.join(&relative);
         fs::create_dir(&invalid).unwrap();
         fs::write(invalid.join("class.json"), "{bad}").unwrap();
+        let expected = library.next(service.settings.device_id);
+        let semester = library::semesters(&root, &library).unwrap()[0].1.id;
+        library.classes.push(Membership {
+            id: Uuid::new_v4(),
+            semester_id: Some(semester),
+            path: relative,
+        });
+        write_revision(&root, "library.json", &library, Some(expected)).unwrap();
         let boot = service.bootstrap().unwrap();
         assert!(!boot.warnings.is_empty());
         assert!(boot.classes.is_empty());

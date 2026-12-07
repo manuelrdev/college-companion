@@ -1,6 +1,7 @@
 pub mod ai;
 mod error;
 mod index;
+pub mod library;
 pub mod records;
 mod storage;
 mod updates;
@@ -325,6 +326,99 @@ async fn get_bootstrap(state: State<'_, AppState>) -> Result<Bootstrap> {
     with_service(&state, |service| service.bootstrap()).await
 }
 
+async fn vault_maintenance<T: Send + 'static>(
+    state: &AppState,
+    ai_state: &AiState,
+    action: impl FnOnce(&mut VaultService) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    with_ai(ai_state, |service| service.begin_maintenance()).await?;
+    let result = with_service(state, action).await;
+    let unlock = with_ai(ai_state, |service| {
+        service.end_maintenance();
+        Ok(())
+    })
+    .await;
+    unlock?;
+    result
+}
+#[tauri::command]
+async fn library_migration_preview(
+    input: library::records::SemesterInput,
+    restart: bool,
+    destination_handle: Option<String>,
+    state: State<'_, AppState>,
+    ai_state: State<'_, AiState>,
+) -> Result<library::migration::MigrationPreview> {
+    vault_maintenance(&state, &ai_state, move |s| {
+        s.migration_preview(input, restart, destination_handle)
+    })
+    .await
+}
+#[tauri::command]
+async fn library_migrate(
+    token: Uuid,
+    state: State<'_, AppState>,
+    ai_state: State<'_, AiState>,
+) -> Result<Bootstrap> {
+    vault_maintenance(&state, &ai_state, move |s| s.migrate(token)).await
+}
+#[tauri::command]
+async fn semester_list(state: State<'_, AppState>) -> Result<Vec<vault::SemesterSummary>> {
+    with_service(&state, |s| s.semester_list()).await
+}
+#[tauri::command]
+async fn semester_create(
+    input: library::records::SemesterInput,
+    state: State<'_, AppState>,
+) -> Result<Bootstrap> {
+    with_service(&state, move |s| s.semester_create(input)).await
+}
+#[tauri::command]
+async fn semester_select(id: Uuid, state: State<'_, AppState>) -> Result<Bootstrap> {
+    with_service(&state, move |s| s.workspace_select(Some(id))).await
+}
+#[tauri::command]
+async fn workspace_select(
+    semester_id: Option<Uuid>,
+    state: State<'_, AppState>,
+) -> Result<Bootstrap> {
+    with_service(&state, move |s| s.workspace_select(semester_id)).await
+}
+#[tauri::command]
+async fn semester_set_status(
+    id: Uuid,
+    status: library::records::SemesterStatus,
+    expected_revision: Uuid,
+    state: State<'_, AppState>,
+    ai_state: State<'_, AiState>,
+) -> Result<Bootstrap> {
+    vault_maintenance(&state, &ai_state, move |s| {
+        s.semester_set_status(id, status, expected_revision)
+    })
+    .await
+}
+#[tauri::command]
+async fn search_library(
+    query: String,
+    scope: index::SearchScope,
+    class_id: Option<Uuid>,
+    state: State<'_, AppState>,
+) -> Result<Vec<index::SearchHit>> {
+    with_service(&state, move |s| s.search_library(query, scope, class_id)).await
+}
+#[tauri::command]
+async fn reveal_source(
+    class_id: Uuid,
+    relative_path: String,
+    state: State<'_, AppState>,
+) -> Result<()> {
+    let path = with_service(&state, move |s| {
+        storage::safe_join(&s.class_path(class_id)?, &relative_path)
+    })
+    .await?;
+    reveal_native(path)
+}
+
 #[tauri::command]
 async fn choose_storage_root(
     app: AppHandle,
@@ -404,8 +498,19 @@ async fn update_profile(
     .await
 }
 #[tauri::command]
-async fn reveal_folder(class_id: Option<Uuid>, state: State<'_, AppState>) -> Result<()> {
-    let path = with_service(&state, move |service| service.reveal_path(class_id)).await?;
+async fn reveal_folder(
+    class_id: Option<Uuid>,
+    semester_id: Option<Uuid>,
+    state: State<'_, AppState>,
+) -> Result<()> {
+    let path = with_service(&state, move |service| match semester_id {
+        Some(id) => service.semester_path(id),
+        None => service.reveal_path(class_id),
+    })
+    .await?;
+    reveal_native(path)
+}
+fn reveal_native(path: PathBuf) -> Result<()> {
     // Only validated library/class paths can reach Finder. There is no shell command IPC.
     #[cfg(target_os = "macos")]
     {
@@ -478,6 +583,15 @@ pub fn run() {
             select_class,
             update_profile,
             reveal_folder,
+            library_migration_preview,
+            library_migrate,
+            semester_list,
+            semester_create,
+            semester_select,
+            semester_set_status,
+            workspace_select,
+            search_library,
+            reveal_source,
             ai_status,
             ai_connect,
             ai_subscription_setup,

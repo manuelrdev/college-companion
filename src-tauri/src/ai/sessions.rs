@@ -30,6 +30,7 @@ pub fn load(root: &Path, id: Uuid, class: Uuid) -> Result<Session> {
     Ok(value)
 }
 pub fn save(root: &Path, session: &mut Session, expected: Option<Uuid>) -> Result<()> {
+    crate::library::ensure_writable_class(root)?;
     session.parent_revision_ids = expected.into_iter().collect();
     session.revision_id = Uuid::new_v4();
     session.updated_at = Utc::now();
@@ -77,6 +78,10 @@ pub fn recover(root: &Path, support: &Path, session: &mut Session) -> Result<()>
     if last.status != MessageStatus::Pending {
         return Ok(());
     }
+    // Browsing archived sessions must never cause an implicit recovery write.
+    if crate::library::ensure_writable_class(root).is_err() {
+        return Ok(());
+    }
     let expected = session.revision_id;
     let path = draft_path(support, session)?;
     if path.try_exists()? {
@@ -98,21 +103,25 @@ pub fn recover(root: &Path, support: &Path, session: &mut Session) -> Result<()>
     Ok(())
 }
 pub fn preserve_conflict(root: &Path, session: &Session) -> Result<()> {
+    crate::library::ensure_writable_class(root)?;
     let folder = safe_join(root, "conflicts")?;
     fs::create_dir_all(folder)?;
-    atomic_json(
-        &safe_join(
-            root,
-            &format!(
-                "conflicts/session-{}-{}.json",
-                session.id, session.revision_id
-            ),
-        )?,
-        session,
-        false,
-    )
+    crate::library::write::coordinated(root, session.writer_device_id, || {
+        atomic_json(
+            &safe_join(
+                root,
+                &format!(
+                    "conflicts/session-{}-{}.json",
+                    session.id, session.revision_id
+                ),
+            )?,
+            session,
+            false,
+        )
+    })
 }
 pub fn prepare(root: &Path, device: Uuid, input: &SendInput) -> Result<Session> {
+    crate::library::ensure_writable_class(root)?;
     let now = Utc::now();
     let mut session = if let Some(id) = input.session_id {
         let value = load(root, id, input.class_id)?;

@@ -48,6 +48,10 @@ pub fn safe_join(root: &Path, relative: &str) -> Result<PathBuf> {
 }
 
 pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
+    read_json_versions(path, &[1])
+}
+
+pub fn read_json_versions<T: DeserializeOwned>(path: &Path, versions: &[u64]) -> Result<T> {
     let metadata = fs::symlink_metadata(path)?;
     if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() > MAX_RECORD_BYTES
     {
@@ -66,8 +70,8 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
     // Report an unknown future schema before deserializing its potentially different shape.
     let value: serde_json::Value = serde_json::from_slice(&bytes)?;
     if let Some(version) = value.get("schemaVersion").and_then(|v| v.as_u64()) {
-        if version != 1 {
-            return Err(AppError::new("unsupported_version", format!("This file uses schema version {version}; this build supports version 1. The original is preserved.")));
+        if !versions.contains(&version) {
+            return Err(AppError::new("unsupported_version", format!("This file uses an unsupported schema version ({version}). The original is preserved.")));
         }
     }
     Ok(serde_json::from_value(value)?)
@@ -96,11 +100,26 @@ pub fn write_revision<T: RevisionRecord>(
     record: &T,
     expected: Option<Uuid>,
 ) -> Result<()> {
+    let device = serde_json::to_value(record)?
+        .get("writerDeviceId")
+        .and_then(|v| v.as_str())
+        .and_then(|v| Uuid::parse_str(v).ok())
+        .unwrap_or_default();
+    crate::library::write::coordinated(root, device, || {
+        write_revision_inner(root, relative, record, expected)
+    })
+}
+fn write_revision_inner<T: RevisionRecord>(
+    root: &Path,
+    relative: &str,
+    record: &T,
+    expected: Option<Uuid>,
+) -> Result<()> {
     record.validate()?;
     let path = safe_join(root, relative)?;
     let check = || -> Result<()> {
         if path.try_exists()? {
-            let previous: T = read_json(&path)?;
+            let previous: T = read_json_versions(&path, T::supported_versions())?;
             previous.validate()?;
             if Some(previous.revision()) != expected || previous.id() != record.id() {
                 return Err(AppError::new("revision_conflict", "This file changed since it was opened. Refresh before saving. Your existing data has been preserved."));
@@ -127,12 +146,16 @@ pub fn write_revision<T: RevisionRecord>(
         &format!(".history/{}/{}.json", record.id(), record.revision()),
     )?;
     if history_file.try_exists()? {
-        return Err(AppError::new(
-            "revision_conflict",
-            "This revision already exists. Refresh before trying again.",
-        ));
+        let saved: T = read_json_versions(&history_file, T::supported_versions())?;
+        if serde_json::to_value(&saved)? != serde_json::to_value(record)? {
+            return Err(AppError::new(
+                "revision_conflict",
+                "This revision already exists with different content. Your files are preserved.",
+            ));
+        }
+    } else {
+        atomic_json(&history_file, record, false)?;
     }
-    atomic_json(&history_file, record, false)?;
     check()?;
     atomic_json(&path, record, expected.is_some())
 }

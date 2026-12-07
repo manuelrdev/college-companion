@@ -187,7 +187,13 @@ export function ChatWorkspace({
     retryId: string | null = null,
     override: RoutingMode = mode,
   ) {
-    if (busy || loading || !status?.ready || (!retryId && !prompt.trim()))
+    if (
+      classroom.readOnly ||
+      busy ||
+      loading ||
+      !status?.ready ||
+      (!retryId && !prompt.trim())
+    )
       return;
     if (prompt.length > 16_000 || reasoning.length > 4_000) {
       setError(
@@ -338,7 +344,7 @@ export function ChatWorkspace({
           </span>
           <button
             className="button secondary small"
-            disabled={busy || loading}
+            disabled={classroom.readOnly || busy || loading}
             onClick={() => void openSession("")}
           >
             <Plus size={13} />
@@ -442,160 +448,171 @@ export function ChatWorkspace({
             )}
           </div>
         )}
-        {needsChoice && !busy ? (
-          <div className="intent-choice">
-            <span>Does this question need code or conceptual theory?</span>
-            <button
-              className="button secondary small"
-              onClick={() => void send(last.id, "force-coding")}
-            >
-              Use Coding
-            </button>
-            <button
-              className="button secondary small"
-              onClick={() => void send(last.id, "conceptual")}
-            >
-              Conceptual
-            </button>
+        {classroom.readOnly ? (
+          <div className="notice archive-chat-notice">
+            Archived semester · Browse saved conversations here. Reopen the
+            semester from Past semesters to start or continue a session.
           </div>
-        ) : lastFailed && !busy ? (
-          <div className="retry-row">
-            <span>
-              {last.status === "canceled"
-                ? "Reply stopped. Received text is saved."
-                : "Your question is saved. You can retry the reply."}
-            </span>
-            <button
-              className="text-link"
-              disabled={!status?.ready}
-              onClick={() => void send(last.id)}
-            >
-              <RefreshCw size={12} />
-              Retry reply
-            </button>
-          </div>
-        ) : null}
-        {!status?.ready && (
-          <div className="setup-gate">
-            <div>
-              <LockKeyhole size={14} />
-              <span>
-                {status?.connections.length
-                  ? "Assign all four models before starting a session."
-                  : "Connect a provider and choose your models to start chatting."}
-              </span>
-            </div>
-            <button onClick={onSetup}>
-              Set up your models
-              <ArrowRightIcon />
-            </button>
-          </div>
-        )}
-        {busy && (
-          <div className="generation-status" role="status">
-            <LoaderCircle size={12} className="spin" />
-            {statusText || "Your companion is writing…"}
-          </div>
-        )}
-        <form
-          className={`composer live-composer ${busy ? "generating" : ""}`}
-          onSubmit={submit}
-        >
-          {showReasoning && (
-            <label className="think-out-loud">
-              Think Out Loud <span>Your reasoning, in your own words</span>
-              <textarea
-                aria-label="Think Out Loud reasoning"
-                disabled={busy}
-                value={reasoning}
-                maxLength={4000}
-                placeholder="Here’s why I think that…"
-                rows={2}
-                onChange={(e) => setReasoning(e.target.value)}
-              />
-            </label>
-          )}
-          <textarea
-            ref={textarea}
-            aria-label="Learning prompt"
-            disabled={!status?.ready || busy || loading}
-            value={prompt}
-            maxLength={16000}
-            onChange={(e) => setPrompt(e.target.value)}
-            onKeyDown={(e) => {
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-            placeholder="What do you want to learn?"
-            rows={1}
-          />
-          <div className="composer-controls">
-            <button
-              type="button"
-              className="icon-button"
-              disabled
-              aria-label="Attach material"
-              title="Material importing is a later batch"
-            >
-              <Paperclip size={16} />
-            </button>
-            <label className="routing-select">
-              <Sparkles size={11} />
-              <select
-                aria-label="Routing mode"
-                disabled={busy}
-                value={mode}
-                onChange={(e) => setMode(e.target.value as RoutingMode)}
-              >
-                <option value="auto">Auto</option>
-                <option value="force-coding">Force Coding</option>
-              </select>
-              <ChevronDown size={10} />
-            </label>
-            <button
-              type="button"
-              className={`reasoning-toggle ${showReasoning ? "active" : ""}`}
-              aria-pressed={showReasoning}
-              onClick={() => setShowReasoning(!showReasoning)}
-            >
-              Think Out Loud
-            </button>
-            <span className="composer-shortcut">↵ Send · ⇧↵ New line</span>
-            {busy ? (
-              <button
-                className="stop-button"
-                type="button"
-                onClick={() => void stop()}
-                aria-label="Stop response"
-              >
-                <Square size={12} fill="currentColor" />
-              </button>
-            ) : (
-              <button
-                className="chat-send-button"
-                type="submit"
-                disabled={!status?.ready || loading || !prompt.trim()}
-                aria-label="Send message"
-              >
-                <ArrowUp size={16} />
-              </button>
+        ) : (
+          <>
+            {needsChoice && !busy ? (
+              <div className="intent-choice">
+                <span>Does this question need code or conceptual theory?</span>
+                <button
+                  className="button secondary small"
+                  onClick={() => void send(last.id, "force-coding")}
+                >
+                  Use Coding
+                </button>
+                <button
+                  className="button secondary small"
+                  onClick={() => void send(last.id, "conceptual")}
+                >
+                  Conceptual
+                </button>
+              </div>
+            ) : lastFailed && !busy ? (
+              <div className="retry-row">
+                <span>
+                  {last.status === "canceled"
+                    ? "Reply stopped. Received text is saved."
+                    : "Your question is saved. You can retry the reply."}
+                </span>
+                <button
+                  className="text-link"
+                  disabled={!status?.ready}
+                  onClick={() => void send(last.id)}
+                >
+                  <RefreshCw size={12} />
+                  Retry reply
+                </button>
+              </div>
+            ) : null}
+            {!status?.ready && (
+              <div className="setup-gate">
+                <div>
+                  <LockKeyhole size={14} />
+                  <span>
+                    {status?.connections.length
+                      ? "Assign all four models before starting a session."
+                      : "Connect a provider and choose your models to start chatting."}
+                  </span>
+                </div>
+                <button onClick={onSetup}>
+                  Set up your models
+                  <ArrowRightIcon />
+                </button>
+              </div>
             )}
-          </div>
-        </form>
-        <div className="chat-caption">
-          <span>
-            <ShieldCheck size={10} />
-            Only this conversation and learner context go to your selected
-            provider.
-          </span>
-          {session && <span>{spendLabel(sessionSpend)} · this session</span>}
-        </div>
+            {busy && (
+              <div className="generation-status" role="status">
+                <LoaderCircle size={12} className="spin" />
+                {statusText || "Your companion is writing…"}
+              </div>
+            )}
+            <form
+              className={`composer live-composer ${busy ? "generating" : ""}`}
+              onSubmit={submit}
+            >
+              {showReasoning && (
+                <label className="think-out-loud">
+                  Think Out Loud <span>Your reasoning, in your own words</span>
+                  <textarea
+                    aria-label="Think Out Loud reasoning"
+                    disabled={busy}
+                    value={reasoning}
+                    maxLength={4000}
+                    placeholder="Here’s why I think that…"
+                    rows={2}
+                    onChange={(e) => setReasoning(e.target.value)}
+                  />
+                </label>
+              )}
+              <textarea
+                ref={textarea}
+                aria-label="Learning prompt"
+                disabled={!status?.ready || busy || loading}
+                value={prompt}
+                maxLength={16000}
+                onChange={(e) => setPrompt(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    void send();
+                  }
+                }}
+                placeholder="What do you want to learn?"
+                rows={1}
+              />
+              <div className="composer-controls">
+                <button
+                  type="button"
+                  className="icon-button"
+                  disabled
+                  aria-label="Attach material"
+                  title="Material importing is a later batch"
+                >
+                  <Paperclip size={16} />
+                </button>
+                <label className="routing-select">
+                  <Sparkles size={11} />
+                  <select
+                    aria-label="Routing mode"
+                    disabled={busy}
+                    value={mode}
+                    onChange={(e) => setMode(e.target.value as RoutingMode)}
+                  >
+                    <option value="auto">Auto</option>
+                    <option value="force-coding">Force Coding</option>
+                  </select>
+                  <ChevronDown size={10} />
+                </label>
+                <button
+                  type="button"
+                  className={`reasoning-toggle ${showReasoning ? "active" : ""}`}
+                  aria-pressed={showReasoning}
+                  onClick={() => setShowReasoning(!showReasoning)}
+                >
+                  Think Out Loud
+                </button>
+                <span className="composer-shortcut">↵ Send · ⇧↵ New line</span>
+                {busy ? (
+                  <button
+                    className="stop-button"
+                    type="button"
+                    onClick={() => void stop()}
+                    aria-label="Stop response"
+                  >
+                    <Square size={12} fill="currentColor" />
+                  </button>
+                ) : (
+                  <button
+                    className="chat-send-button"
+                    type="submit"
+                    disabled={!status?.ready || loading || !prompt.trim()}
+                    aria-label="Send message"
+                  >
+                    <ArrowUp size={16} />
+                  </button>
+                )}
+              </div>
+            </form>
+            <div className="chat-caption">
+              <span>
+                <ShieldCheck size={10} />
+                Only this conversation and learner context go to your selected
+                provider.
+              </span>
+              {session && (
+                <span>{spendLabel(sessionSpend)} · this session</span>
+              )}
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

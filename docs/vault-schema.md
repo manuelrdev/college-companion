@@ -144,3 +144,17 @@ Current session JSON uses the shared envelope plus `classId`, `title`, nullable 
 `graph-layout.json` contains only view metadata: schema version, cluster IDs/colors, proposition-ID positions, and layout preferences. Knowledge comes from proposition/chain records. Layout loss must not lose learning content.
 
 Phase 1 creates a per-class SQLite FTS5 schema with file hash, record ID, schema version, relative path, and index status. Later hybrid retrieval adds vector embeddings keyed by source hash + chunk + embedding model/version, fused with FTS5 and graph traversal. No cloud embedding uploads are implicit. An embedding model change invalidates the corresponding derived vectors. Cache deletion or index corruption must be recoverable from vault files alone.
+
+## Semester libraries (v0.5.0)
+
+`library.json` is the activation marker for the semester layout. It stores a library UUID, revision envelope, semester-relative folders, and class membership by UUID and relative path. Semester records live at `semesters/<slug>--<id>/semester.json`; class folders live in that semester's `classes/`. Self-Study classes live directly under `self-study/`. The selected semester/class is device-local; archival status is portable.
+
+Root `settings.json` contains portable appearance/sync preferences. It is distinct from App Support `settings.json`, which retains paths and current selection. App Support `device.json` preserves the existing device UUID and never enters the vault. Credentials and connection bindings remain unchanged in their existing local stores.
+
+Profile v2 reserves nullable `schoolWebsiteUrl` and `activeThemeId`; theme UI arrives separately. Readers accept profile v1/v2 and continue accepting existing v1 class/session records. Older app versions reject v2 profiles safely.
+
+Migration records its exact plan in App Support before copying, verifies source and destination hashes, preserves original folders and record IDs, and publishes `library.json` last. An interrupted prepared migration can resume. New library onboarding uses the same recovery path. A destination selected with the native picker can relocate a library out of a semester-named parent folder without overwriting the source library.
+
+`sync/manifest.json` tracks only approved portable files, with SHA-256 hashes, sizes, causal revision links, writer IDs, logical times, and tombstones. Writer UUIDs are non-secret record provenance; device configuration is excluded. A local pending-write journal is cleared only after a complete reconciliation. Incomplete scans cannot create deletions. This release performs local change tracking only; bridge/LAN transport and bundle import/export are later milestones.
+
+Search caches remain device-local and disposable. Native membership filtering scopes class, selected semester/Self-Study, and whole-library searches. Search indexes text/Markdown and saved session content; PDF/media extraction and AI-grounded Consult memory are later milestones. Search results open their class or saved session and can reveal their source in Finder.

@@ -34,6 +34,8 @@ const classroom = {
   chainCount: 0,
   sessionCount: 0,
   indexReady: true,
+  semesterId: null,
+  readOnly: false,
 };
 beforeEach(() => {
   vi.resetAllMocks();

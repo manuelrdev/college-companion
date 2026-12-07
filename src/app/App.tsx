@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  Archive,
   ArrowRight,
   BookOpen,
   ChevronDown,
@@ -38,6 +39,14 @@ import { aiApi, type AiStatus } from "../lib/ai";
 import { ProviderHub } from "../features/providers/ProviderHub";
 import { ChatWorkspace } from "../features/chat/ChatWorkspace";
 import { Settings } from "../features/settings/Settings";
+import {
+  SemesterSwitcher,
+  WorkspaceSwitcher,
+  NewSemesterDialog,
+  MigrationPreview,
+  SemesterArchive,
+  SearchWorkspace,
+} from "../features/library/LibraryControls";
 
 const preview: Bootstrap = {
   profile: null,
@@ -45,7 +54,13 @@ const preview: Bootstrap = {
   classes: [],
   activeClassId: null,
   warnings: [],
-  appVersion: "0.4.3",
+  appVersion: "0.5.0",
+  libraryId: null,
+  semesters: [],
+  activeSemesterId: null,
+  selfStudy: false,
+  migrationRequired: false,
+  workspacePath: null,
 };
 
 export default function App() {
@@ -64,9 +79,17 @@ export default function App() {
         .then(setAiStatus)
         .catch((error) => setError(errorMessage(error)));
   }, [data?.profile?.id]);
-  const [view, setView] = useState<"library" | "graph">("graph");
+  const [view, setView] = useState<"library" | "graph" | "archive" | "search">(
+    "graph",
+  );
   const [dialog, setDialog] = useState<
-    "class" | "profile" | "models" | "settings" | null
+    | "class"
+    | "profile"
+    | "models"
+    | "settings"
+    | "semester"
+    | "migration"
+    | null
   >(null);
   const [query, setQuery] = useState("");
   const refresh = useCallback(async () => {
@@ -149,7 +172,18 @@ export default function App() {
     );
 
   const profile = data.profile;
-  const visibleClasses = data.classes.filter((item) =>
+  const workspaceClasses = data.classes.filter(
+    (item) =>
+      data.migrationRequired || item.semesterId === data.activeSemesterId,
+  );
+  const semester = data.semesters.find((s) => s.id === data.activeSemesterId);
+  const readOnly = semester?.status === "archived";
+  const workspaceName = data.migrationRequired
+    ? "Existing library"
+    : data.selfStudy
+      ? "Self-Study"
+      : (semester?.label ?? "Semester library");
+  const visibleClasses = workspaceClasses.filter((item) =>
     `${item.title} ${item.courseCode}`
       .toLowerCase()
       .includes(query.toLowerCase()),
@@ -169,15 +203,38 @@ export default function App() {
           </span>
           <ChevronDown size={14} />
         </div>
+        <SemesterSwitcher
+          data={data}
+          busy={busy}
+          onNew={() => setDialog("semester")}
+          onSelect={(id) =>
+            void run(() => api.selectSemester(id)).then((ok) => {
+              if (ok) setView("library");
+            })
+          }
+        />
+        <WorkspaceSwitcher
+          active={data.selfStudy}
+          busy={busy || data.migrationRequired}
+          onSelect={() =>
+            void run(() => api.selectWorkspace(null)).then((ok) => {
+              if (ok) setView("library");
+            })
+          }
+        />
         <nav className="main-nav" aria-label="Workspace">
           <button
-            className={view === "library" || !active ? "active" : ""}
+            className={
+              view === "library" || (view === "graph" && !active)
+                ? "active"
+                : ""
+            }
             onClick={() => setView("library")}
             disabled={busy}
           >
             <Library size={17} />
             Class library
-            <span className="nav-count">{data.classes.length}</span>
+            <span className="nav-count">{workspaceClasses.length}</span>
           </button>
           <button
             className={view === "graph" && active ? "active" : ""}
@@ -186,6 +243,22 @@ export default function App() {
           >
             <Network size={17} />
             Knowledge graph
+          </button>
+          <button
+            className={view === "search" ? "active" : ""}
+            disabled={busy}
+            onClick={() => setView("search")}
+          >
+            <Search size={17} />
+            Search library
+          </button>
+          <button
+            className={view === "archive" ? "active" : ""}
+            disabled={busy || data.migrationRequired}
+            onClick={() => setView("archive")}
+          >
+            <Archive size={17} />
+            Past semesters
           </button>
           <button
             disabled
@@ -201,13 +274,13 @@ export default function App() {
             className="icon-button"
             aria-label="Create a class"
             onClick={() => setDialog("class")}
-            disabled={busy}
+            disabled={busy || readOnly}
           >
             <Plus size={15} />
           </button>
         </div>
         <div className="class-nav">
-          {data.classes.map((item) => (
+          {workspaceClasses.map((item) => (
             <button
               key={item.id}
               className={
@@ -223,7 +296,7 @@ export default function App() {
               )}
             </button>
           ))}
-          {data.classes.length === 0 && (
+          {workspaceClasses.length === 0 && (
             <p className="no-classes">
               Your next chapter starts
               <br />
@@ -237,7 +310,9 @@ export default function App() {
           disabled={busy}
         >
           <FolderOpen size={15} />
-          Open a class folder
+          {data.migrationRequired
+            ? "Open a class folder"
+            : "Import a class folder"}
         </button>
         <div className="sidebar-bottom">
           <button
@@ -278,18 +353,22 @@ export default function App() {
         <header className="workspace-topbar">
           <div className="breadcrumbs" data-tauri-drag-region>
             <GraduationCap size={17} />
-            <span>Workspace</span>
+            <span>{workspaceName}</span>
             <ChevronRight size={13} />
             <strong>
-              {view === "library" || !active
-                ? "Class library"
-                : active.courseCode || active.title}
+              {view === "archive"
+                ? "Past semesters"
+                : view === "search"
+                  ? "Search"
+                  : view === "library" || !active
+                    ? "Class library"
+                    : active.courseCode || active.title}
             </strong>
           </div>
           <div className="topbar-status">
             <span>
               <span className="status-dot" />
-              Local library
+              Local only
             </span>
             <div className="topbar-divider" />
             <button
@@ -316,11 +395,76 @@ export default function App() {
             {data.warnings.join(" ")}
           </div>
         )}
-        {view === "library" || !active ? (
+        {data.migrationRequired && (
+          <div className="migration-banner">
+            <Archive size={18} />
+            <span>
+              <strong>Your library is ready for semesters.</strong> Copy your
+              existing classes safely, keeping the originals.
+            </span>
+            <button
+              className="button secondary small"
+              disabled={busy}
+              onClick={() => setDialog("migration")}
+            >
+              Organize library <ArrowRight size={14} />
+            </button>
+          </div>
+        )}
+        {readOnly && view !== "archive" && (
+          <div className="archive-banner">
+            <Archive size={16} />
+            <span>
+              {semester?.label} is read-only. Your saved sessions and notes are
+              available to browse.
+            </span>
+            <button
+              className="text-link"
+              disabled={busy}
+              onClick={() => setView("archive")}
+            >
+              Manage semester
+            </button>
+          </div>
+        )}
+        {view === "archive" ? (
+          <SemesterArchive
+            data={data}
+            busy={busy}
+            onNew={() => setDialog("semester")}
+            onBrowse={(id) =>
+              void run(() => api.selectSemester(id)).then((ok) => {
+                if (ok) setView("library");
+              })
+            }
+            onStatus={(id, status, revision) =>
+              void run(() => api.setSemesterStatus(id, status, revision))
+            }
+            onReveal={(id) => void run(() => api.revealFolder(null, id))}
+          />
+        ) : view === "search" ? (
+          <SearchWorkspace
+            data={data}
+            onReveal={(hit) =>
+              void run(() => api.revealSource(hit.classId, hit.relativePath))
+            }
+            onOpen={(hit) => {
+              if (hit.sessionId) {
+                try {
+                  localStorage.setItem(
+                    "college-companion-active-session:" + hit.classId,
+                    hit.sessionId,
+                  );
+                } catch {}
+              }
+              void selectClass(hit.classId);
+            }}
+          />
+        ) : view === "library" || !active ? (
           <section className="library-view">
             <div className="page-heading">
               <div>
-                <span className="section-kicker">YOUR PERSONAL CAMPUS</span>
+                <span className="section-kicker">{workspaceName}</span>
                 <h1>
                   Class library<span className="heading-period">.</span>
                 </h1>
@@ -329,19 +473,19 @@ export default function App() {
               <button
                 className="button primary"
                 onClick={() => setDialog("class")}
-                disabled={busy}
+                disabled={busy || readOnly}
               >
                 <Plus size={16} />
                 New class
               </button>
             </div>
-            {data.classes.length > 0 ? (
+            {workspaceClasses.length > 0 ? (
               <>
                 <div className="library-toolbar">
                   <span>
-                    {data.classes.length}{" "}
-                    {data.classes.length === 1 ? "class" : "classes"} in your
-                    workspace
+                    {workspaceClasses.length}{" "}
+                    {workspaceClasses.length === 1 ? "class" : "classes"} in
+                    your workspace
                   </span>
                   <label className="search-box">
                     <Search size={15} />
@@ -365,7 +509,7 @@ export default function App() {
                   <button
                     className="new-class-card"
                     onClick={() => setDialog("class")}
-                    disabled={busy}
+                    disabled={busy || readOnly}
                   >
                     <span>
                       <Plus size={22} />
@@ -399,10 +543,13 @@ export default function App() {
                 <div className="empty-actions">
                   <button
                     className="button primary"
+                    disabled={busy || readOnly}
                     onClick={() => setDialog("class")}
                   >
                     <Plus size={16} />
-                    Create your first class
+                    {readOnly
+                      ? "Read-only semester"
+                      : "Create your first class"}
                   </button>
                   <button
                     className="button secondary"
@@ -520,11 +667,39 @@ export default function App() {
           </section>
         )}
       </main>
+      {dialog === "semester" && (
+        <NewSemesterDialog
+          busy={busy}
+          error={error}
+          onClose={() => setDialog(null)}
+          onCreate={(input) =>
+            run(() => api.createSemester(input)).then((ok) => {
+              if (ok) setView("library");
+              return ok;
+            })
+          }
+        />
+      )}
+      {dialog === "migration" && (
+        <MigrationPreview
+          onClose={() => setDialog(null)}
+          onMigrate={async (token) => {
+            setBusy(true);
+            try {
+              setData(await api.migrate(token));
+              return true;
+            } finally {
+              setBusy(false);
+            }
+          }}
+        />
+      )}
       {dialog === "class" && (
         <NewClassDialog
           busy={busy}
           nativeError={error}
-          rootPath={data.rootPath}
+          rootPath={data.workspacePath}
+          managed={!!data.libraryId}
           onClose={() => setDialog(null)}
           onSubmit={async (input, parentHandle) => {
             const success = await run(() =>

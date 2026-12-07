@@ -17,12 +17,14 @@ export function NewClassDialog({
   busy,
   nativeError,
   rootPath,
+  managed = false,
   onClose,
   onSubmit,
 }: {
   busy: boolean;
   nativeError: string;
   rootPath: string | null;
+  managed?: boolean;
   onClose: () => void;
   onSubmit: (
     input: ClassInput,
@@ -133,13 +135,15 @@ export function NewClassDialog({
                   {location?.displayPath ?? rootPath}
                 </p>
               </div>
-              <button
-                type="button"
-                className="text-link"
-                onClick={() => void chooseLocation()}
-              >
-                Change
-              </button>
+              {!managed && (
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => void chooseLocation()}
+                >
+                  Change
+                </button>
+              )}
             </div>
           </div>
         </fieldset>

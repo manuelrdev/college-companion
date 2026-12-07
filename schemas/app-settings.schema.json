@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AppSettings",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "appearanceMode": {
+      "type": "string"
+    },
+    "customThemes": {
+      "type": "array",
+      "items": true
+    },
+    "syncEnabled": {
+      "type": "boolean"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "appearanceMode",
+    "customThemes",
+    "syncEnabled"
+  ]
+}

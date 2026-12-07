@@ -37,13 +37,15 @@ export const profileDraftSchema = profileInputSchema.extend({
   majorOrCourse: z.string().max(120),
 });
 export const profileSchema = profileInputSchema.extend({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
   id: z.uuid(),
   revisionId: z.uuid(),
   parentRevisionIds: z.array(z.uuid()),
   createdAt: z.string(),
   updatedAt: z.string(),
   writerDeviceId: z.uuid(),
+  schoolWebsiteUrl: z.string().nullable().optional(),
+  activeThemeId: z.string().nullable().optional(),
 });
 export type Profile = z.infer<typeof profileSchema>;
 export const accentValues = ["indigo", "sage", "amber", "rose"] as const;
@@ -67,8 +69,53 @@ export const classSummarySchema = z.object({
   chainCount: z.number().int().nonnegative(),
   sessionCount: z.number().int().nonnegative(),
   indexReady: z.boolean(),
+  semesterId: z.uuid().nullable(),
+  readOnly: z.boolean(),
 });
 export type ClassSummary = z.infer<typeof classSummarySchema>;
+export const semesterInputSchema = z.object({
+  label: z.string().trim().min(1, "Name this semester.").max(80),
+  startDate: z.string().nullable(),
+  endDate: z.string().nullable(),
+});
+export type SemesterInput = z.infer<typeof semesterInputSchema>;
+export const semesterSchema = semesterInputSchema.extend({
+  id: z.uuid(),
+  revisionId: z.uuid(),
+  status: z.enum(["active", "archived"]),
+  classCount: z.number(),
+  displayPath: z.string(),
+});
+export type Semester = z.infer<typeof semesterSchema>;
+export const migrationPreviewSchema = z.object({
+  token: z.uuid(),
+  semesterLabel: z.string(),
+  totalBytes: z.number(),
+  availableBytes: z.number(),
+  resumable: z.boolean(),
+  destinationPath: z.string(),
+  classes: z.array(
+    z.object({
+      id: z.uuid(),
+      title: z.string(),
+      sourcePath: z.string(),
+      fileCount: z.number(),
+      bytes: z.number(),
+    }),
+  ),
+});
+export type MigrationPlan = z.infer<typeof migrationPreviewSchema>;
+export type SearchScope = "class" | "semester" | "include-past";
+export const searchHitSchema = z.object({
+  classId: z.uuid(),
+  classTitle: z.string(),
+  semesterId: z.uuid().nullable(),
+  relativePath: z.string(),
+  title: z.string(),
+  snippet: z.string(),
+  sessionId: z.uuid().nullable(),
+});
+export type SearchHit = z.infer<typeof searchHitSchema>;
 export const bootstrapSchema = z.object({
   profile: profileSchema.nullable(),
   rootPath: z.string().nullable(),
@@ -76,6 +123,12 @@ export const bootstrapSchema = z.object({
   activeClassId: z.uuid().nullable(),
   warnings: z.array(z.string()),
   appVersion: z.string(),
+  libraryId: z.uuid().nullable(),
+  semesters: z.array(semesterSchema),
+  activeSemesterId: z.uuid().nullable(),
+  selfStudy: z.boolean(),
+  migrationRequired: z.boolean(),
+  workspacePath: z.string().nullable(),
 });
 export type Bootstrap = z.infer<typeof bootstrapSchema>;
 export const rootSelectionSchema = z.object({

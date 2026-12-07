@@ -64,7 +64,7 @@ impl ProfileInput {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Profile {
-    #[schemars(range(min = 1, max = 1))]
+    #[schemars(range(min = 1, max = 2))]
     pub schema_version: u32,
     pub id: Uuid,
     pub revision_id: Uuid,
@@ -78,6 +78,10 @@ pub struct Profile {
     pub major_or_course: String,
     pub academic_level: AcademicLevel,
     pub learning_preferences: LearningPreferences,
+    #[serde(default)]
+    pub school_website_url: Option<String>,
+    #[serde(default)]
+    pub active_theme_id: Option<String>,
 }
 
 impl Profile {
@@ -96,10 +100,17 @@ impl Profile {
             major_or_course: input.major_or_course.trim().into(),
             academic_level: input.academic_level,
             learning_preferences: input.learning_preferences,
+            school_website_url: None,
+            active_theme_id: None,
         })
     }
     pub fn validate(&self) -> Result<()> {
-        validate_version(self.schema_version)?;
+        if ![1, 2].contains(&self.schema_version) {
+            return Err(AppError::new(
+                "unsupported_version",
+                "This profile uses a newer format. Its files have not been changed.",
+            ));
+        }
         validate_text(&self.name, "Name", 80)?;
         validate_text(&self.major_or_course, "Major or course", 120)?;
         validate_dates(self.created_at, self.updated_at)
@@ -195,6 +206,9 @@ impl ClassRecord {
 }
 
 pub trait RevisionRecord: Serialize + serde::de::DeserializeOwned {
+    fn supported_versions() -> &'static [u64] {
+        &[1]
+    }
     fn id(&self) -> Uuid;
     fn revision(&self) -> Uuid;
     fn parents(&self) -> &[Uuid];
@@ -219,7 +233,23 @@ macro_rules! revision_record {
         }
     };
 }
-revision_record!(Profile);
+impl RevisionRecord for Profile {
+    fn supported_versions() -> &'static [u64] {
+        &[1, 2]
+    }
+    fn id(&self) -> Uuid {
+        self.id
+    }
+    fn revision(&self) -> Uuid {
+        self.revision_id
+    }
+    fn parents(&self) -> &[Uuid] {
+        &self.parent_revision_ids
+    }
+    fn validate(&self) -> Result<()> {
+        Profile::validate(self)
+    }
+}
 revision_record!(ClassRecord);
 
 pub fn validate_version(version: u32) -> Result<()> {

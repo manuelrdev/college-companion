@@ -1,8 +1,9 @@
-Use existing subscription allowances only.
+Semester organization and safe library migration.
 
-• Plan-only mode blocks API-key and Google Cloud OAuth inference in native code.
-• ChatGPT and GitHub Copilot browser connections remain available.
-• Fixed Copilot connection startup and verified that its isolated runtime launches without real credentials.
-• Copilot checks included allowance before each turn and stops if paid overages are enabled, allowance is exhausted, or quota cannot be verified.
-• Google API setup is disabled because it uses billing separate from the Google AI plan. Open Gemini launches Google's own app.
-• Existing credentials, learner files, model choices, and settings are preserved.
+• Add a semester switcher, Self-Study workspace, and Past semesters screen.
+• Review and copy an existing library into a semester, preserving original classes, notes, sessions, IDs, and history. Choose a new library location when needed.
+• Archive semesters for read-only browsing, or explicitly reopen them for editing. Native chat commands respect archives.
+• Search local text notes and saved conversations with This class, This semester, and Include past semesters filters.
+• Keep portable preferences and relative library membership in the vault; device identity and credentials stay outside it.
+• Track vault changes with SHA-256 hashes, revision links, a recoverable local journal, and deletion tombstones. Network sync is not enabled in this release.
+• Existing subscription-only billing safeguards, model choices, credentials, manual updates, and learner data are preserved.

@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Manifest",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "libraryId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "logicalTime": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/FileState"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "libraryId",
+    "logicalTime",
+    "files"
+  ],
+  "$defs": {
+    "FileState": {
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "revisionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "parentRevisionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "writerDeviceId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "logicalTime": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "tombstone": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "size",
+        "revisionId",
+        "parentRevisionIds",
+        "writerDeviceId",
+        "logicalTime",
+        "updatedAt",
+        "tombstone"
+      ]
+    }
+  }
+}

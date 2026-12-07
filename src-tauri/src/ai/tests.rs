@@ -8,6 +8,48 @@ use std::{
 };
 
 #[tokio::test]
+async fn archived_class_refuses_a_stale_chat_context_before_generation() {
+    use crate::{library::records::SemesterStatus, vault::VaultService};
+    let env = tempfile::tempdir().unwrap();
+    let parent = env.path().join("learner");
+    fs::create_dir(&parent).unwrap();
+    let mut vault =
+        VaultService::new(env.path().join("vault-support"), env.path().join("cache")).unwrap();
+    let selection = vault.choose_root(&parent).unwrap();
+    vault
+        .finish_onboarding(&selection.handle, crate::storage::tests::input())
+        .unwrap();
+    let data = vault
+        .create_class(
+            crate::records::ClassInput {
+                title: "Archived logic".into(),
+                course_code: String::new(),
+                description: String::new(),
+                accent: crate::records::Accent::Indigo,
+            },
+            None,
+        )
+        .unwrap();
+    let id = data.active_class_id.unwrap();
+    let context = vault.chat_context(id).unwrap();
+    let semester = &data.semesters[0].record;
+    vault
+        .semester_set_status(semester.id, SemesterStatus::Archived, semester.revision_id)
+        .unwrap();
+    let fixture = Fixture::new();
+    let service = configured(&env.path().join("ai-support"), &fixture, Provider::Gemini).await;
+    let result = send(
+        service,
+        context,
+        input(id, "Explain a truth table"),
+        channel(Arc::new(Mutex::new(vec![]))),
+    )
+    .await;
+    assert_eq!(result.unwrap_err().code, "archived_semester");
+    assert!(fixture.generations().is_empty());
+}
+
+#[tokio::test]
 async fn app_update_maintenance_prevents_paid_dispatch_and_unlocks_after_failure() {
     let fixture = Fixture::new();
     let support = tempfile::tempdir().unwrap();
