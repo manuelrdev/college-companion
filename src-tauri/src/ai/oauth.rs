@@ -703,6 +703,7 @@ pub async fn connect(
     kind: AuthMethod,
     events: Channel<SignInEvent>,
 ) -> Result<AiStatus> {
+    lock(&service)?.check_auth(kind)?;
     if kind == AuthMethod::ApiKey {
         return Err(auth_error());
     }

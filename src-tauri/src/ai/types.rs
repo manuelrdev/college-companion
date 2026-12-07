@@ -234,6 +234,7 @@ pub struct AiStatus {
     pub ready: bool,
     pub setup_issues: Vec<String>,
     pub test_mode: bool,
+    pub plan_only: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]

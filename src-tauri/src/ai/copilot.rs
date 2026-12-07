@@ -20,6 +20,38 @@ use tokio_util::sync::CancellationToken;
 fn failure() -> AppError {
     AppError::new("copilot_unavailable","Copilot could not complete this request with the selected model. Check your authorization, subscription, and model access. No fallback model was used.")
 }
+fn require_included_allowance(value: &serde_json::Value) -> Result<()> {
+    let buckets = value["quotaSnapshots"].as_object().ok_or_else(|| {
+        AppError::new(
+            "plan_quota_unknown",
+            "Copilot could not verify your included allowance. No request was sent.",
+        )
+    })?;
+    let relevant = ["premium_interactions", "chat", "ai_credits"]
+        .iter()
+        .filter_map(|key| buckets.get(*key))
+        .collect::<Vec<_>>();
+    if relevant.is_empty() {
+        return Err(AppError::new(
+            "plan_quota_unknown",
+            "Copilot could not verify your included allowance. No request was sent.",
+        ));
+    }
+    for quota in relevant {
+        if quota["overageAllowedWithExhaustedQuota"].as_bool() != Some(false) {
+            return Err(AppError::new("plan_overage_enabled", "Turn off additional paid Copilot usage in GitHub billing settings before chatting. Plan-only mode did not send this request."));
+        }
+        let unlimited = quota["isUnlimitedEntitlement"].as_bool() == Some(true);
+        let remaining = quota["remainingPercentage"].as_f64();
+        if !unlimited
+            && (quota["entitlementRequests"].as_i64().is_none_or(|v| v <= 0)
+                || remaining.is_none_or(|v| !v.is_finite() || v <= 0.0 || v > 100.0))
+        {
+            return Err(AppError::new("plan_allowance_limit", "Your included Copilot allowance is unavailable or exhausted. Wait for its reset; no paid overage or fallback was requested."));
+        }
+    }
+    Ok(())
+}
 fn options(key: &str, root: &std::path::Path) -> ClientOptions {
     ClientOptions::new(ClientMode::Empty)
         .with_runtime(RuntimeConnection::SpawnedStdio(
@@ -188,6 +220,13 @@ pub async fn generate(
         let root=tempfile::tempdir()?;
         let client=tokio::select!{_=cancel.cancelled()=>return Err(AppError::new("canceled","Generation stopped.")),result=tokio::time::timeout(Duration::from_secs(45),Client::start(options(key,root.path())))=>result.map_err(|_|failure())?.map_err(|_|failure())?};
         let turn=async{
+            let rpc=client.rpc();
+            let account=rpc.account();
+            let quota=tokio::select!{
+                _=cancel.cancelled()=>return Err(AppError::new("canceled","Generation stopped.")),
+                quota=tokio::time::timeout(Duration::from_secs(20),account.get_quota())=>quota.map_err(|_|failure())?.map_err(|_|failure())?
+            };
+            require_included_allowance(&serde_json::to_value(quota).map_err(|_|failure())?)?;
             let session=client.create_session(session_options(g,root.path())).await.map_err(|_|failure())?;
             let mut events=session.subscribe();
             let prompt=g.messages.iter().map(|m|format!("{}:\n{}",m.role,m.text)).collect::<Vec<_>>().join("\n\n");
@@ -210,6 +249,23 @@ pub async fn generate(
 mod tests {
     use super::*;
     use serde_json::json;
+    #[test]
+    fn refuses_copilot_overages_exhausted_allowances_and_unknown_quota() {
+        let included = json!({"quotaSnapshots":{"premium_interactions":{"overageAllowedWithExhaustedQuota":false,"isUnlimitedEntitlement":false,"entitlementRequests":300,"remainingPercentage":10.0}}});
+        assert!(require_included_allowance(&included).is_ok());
+        let mut paid = included.clone();
+        paid["quotaSnapshots"]["premium_interactions"]["overageAllowedWithExhaustedQuota"] =
+            json!(true);
+        assert!(require_included_allowance(&paid).is_err());
+        let mut exhausted = included.clone();
+        exhausted["quotaSnapshots"]["premium_interactions"]["remainingPercentage"] = json!(0);
+        assert!(require_included_allowance(&exhausted).is_err());
+        assert!(require_included_allowance(&json!({"quotaSnapshots":{}})).is_err());
+        assert!(require_included_allowance(
+            &json!({"quotaSnapshots":{"chat":{"remainingPercentage":100}}})
+        )
+        .is_err());
+    }
     #[test]
     fn sdk_configuration_disables_ambient_auth_tools_and_model_fallback() {
         let root = tempfile::tempdir().unwrap();

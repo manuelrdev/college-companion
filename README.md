@@ -12,7 +12,7 @@ The planned app combines a Measure → Plan → Teach → Practice tutoring loop
 
 The native Tauri v2 foundation includes onboarding, editable learner profiles, a class library, native folder pickers, and safe file storage. Rust owns provider requests, Keychain credentials, strict Coding routing, record validation, revision history, and local SQLite accounting/indexes. Attachments, ingestion, the interactive knowledge graph, and Consult Memory remain future work.
 
-Start with **Models & providers → Add provider** for API keys, or use an account **Connect** button for browser authorization. ChatGPT can register during sign-in; Google and GitHub need app registration first. Save Strong, Cheap, Vision, and Coding assignments before chatting. See [authorization setup](docs/provider-authorization.md), [AI chat validation](docs/ai-chats.md), and [development instructions](docs/development.md).
+This personal build uses **plan-only mode** at the owner's request. Start with **Models & providers → Connect ChatGPT** or **Connect GitHub Copilot**, then save Strong, Cheap, Vision, and Coding assignments. API-key and Google Cloud connections are blocked because they use separate billing. **Open Gemini** opens Google's own app for Google plan usage. See [authorization and billing policy](docs/provider-authorization.md), [AI chat validation](docs/ai-chats.md), and [development instructions](docs/development.md).
 
 ## Design documents
 

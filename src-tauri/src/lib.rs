@@ -207,6 +207,7 @@ async fn ai_manage(destination: String, state: State<'_, AiState>) -> Result<()>
         "chatgpt" => ("https://chatgpt.com/".into(), false),
         "copilot" => ("https://github.com/settings/copilot".into(), false),
         "gemini-subscription" => ("https://one.google.com/".into(), false),
+        "gemini-app" => ("https://gemini.google.com/app".into(), false),
         "google-account-access" => ("https://myaccount.google.com/connections".into(), false),
         "github-account-access" => ("https://github.com/settings/applications".into(), false),
         "chatgpt-usage" => ("https://chatgpt.com/settings/usage".into(), false),

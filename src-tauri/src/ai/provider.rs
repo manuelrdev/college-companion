@@ -225,6 +225,11 @@ impl Gateway {
         cancel: &CancellationToken,
         mut on_delta: impl FnMut(&str) -> Result<()>,
     ) -> (Completion, Result<()>) {
+        if self.test_base.is_none() {
+            if let Err(error) = super::billing::require_plan(generation.auth_method) {
+                return (Completion::default(), Err(error));
+            }
+        }
         if generation.model.provider == Provider::Copilot {
             return super::copilot::generate(key, generation, cancel, on_delta).await;
         }
@@ -548,6 +553,40 @@ impl SseDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn production_gateway_blocks_api_credentials_before_any_dispatch() {
+        let catalog: super::super::types::Catalog =
+            serde_json::from_str(include_str!("../../../model-catalog.json")).unwrap();
+        let model = catalog
+            .models
+            .iter()
+            .find(|m| m.provider == Provider::Gemini)
+            .unwrap();
+        for method in [AuthMethod::ApiKey, AuthMethod::Google] {
+            let generation = Generation {
+                model,
+                tier: super::super::types::Tier::Strong,
+                purpose: Purpose::ConceptualTutor,
+                effort: None,
+                system: "Tutor.",
+                messages: &[],
+                classifier: false,
+                auth_method: method,
+                quota_project: None,
+            };
+            let (completion, result) = Gateway::new(None)
+                .unwrap()
+                .generate(
+                    "not-a-real-credential",
+                    &generation,
+                    &CancellationToken::new(),
+                    |_| panic!("A blocked provider cannot emit text"),
+                )
+                .await;
+            assert!(completion.text.is_empty());
+            assert_eq!(result.unwrap_err().code, "plan_only");
+        }
+    }
     #[test]
     fn chatgpt_plan_requests_stream_and_omit_unsupported_api_fields() {
         let catalog: super::super::types::Catalog =

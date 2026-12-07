@@ -60,6 +60,7 @@ export function aiFixture(assigned = false): AiStatus {
     ready: assigned,
     setupIssues: [],
     testMode: false,
+    planOnly: false,
   };
 }
 export function sessionFixture(prompt = "Explain momentum"): Session {

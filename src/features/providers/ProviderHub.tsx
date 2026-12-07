@@ -151,6 +151,12 @@ export function ProviderHub({
           account.
         </div>
       )}
+      {status?.planOnly && (
+        <div className="notice success" role="status">
+          Plan allowance only. Separately billed API connections are blocked.
+          Connect ChatGPT or GitHub Copilot using your existing subscription.
+        </div>
+      )}
       {!status ? (
         <div className="hub-loading">
           <LoaderCircle className="spin" size={20} />
@@ -170,8 +176,9 @@ export function ProviderHub({
             </small>
           </div>
           <p className="hub-caption">
-            Connect your account with an API key. Keys stay in macOS Keychain;
-            connection checks send no course content.
+            {status.planOnly
+              ? "API keys use separate provider billing and are disabled in plan-only mode. Existing keys are preserved."
+              : "Connect your account with an API key. Keys stay in macOS Keychain; connection checks send no course content."}
           </p>
           <div className="provider-list">
             {status.connections
@@ -224,7 +231,7 @@ export function ProviderHub({
           <div className="add-provider-area">
             <button
               className="add-provider-list-button"
-              disabled={busy}
+              disabled={busy || status.planOnly}
               aria-expanded={picking}
               onClick={() => setPicking(!picking)}
             >

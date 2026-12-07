@@ -39,6 +39,34 @@ beforeEach(() => {
   });
 });
 afterEach(cleanup);
+it("blocks API and Google Cloud connections in plan-only mode", async () => {
+  const initial = aiFixture();
+  initial.connections = [];
+  initial.planOnly = true;
+  render(
+    <ProviderHub initial={initial} onChange={vi.fn()} onClose={vi.fn()} />,
+  );
+  const user = userEvent.setup();
+  expect(
+    screen
+      .getByRole("button", { name: /Add provider/ })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  expect(
+    screen
+      .getByRole("button", { name: "Connect Google Gemini" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+  expect(
+    screen
+      .getByRole("button", { name: "Connect ChatGPT" })
+      .hasAttribute("disabled"),
+  ).toBe(false);
+  await user.click(screen.getByRole("button", { name: "Open Gemini" }));
+  expect(mocks.manage).toHaveBeenCalledWith("gemini-app");
+  expect(mocks.connect).not.toHaveBeenCalled();
+  expect(mocks.connectSubscription).not.toHaveBeenCalled();
+});
 it("requires four model assignments and submits their provider bindings", async () => {
   const initial = aiFixture();
   const saved = aiFixture(true);

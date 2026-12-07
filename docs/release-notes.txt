@@ -1,12 +1,7 @@
-Browser account connections and reliable manual updates.
+Use existing subscription allowances only.
 
-• Settings → Check update reads the latest signed release from the private GitHub repository.
-• Update & restart replaces the previous app bundle and launches the new version.
-• Fixed updater configuration and published the signed update manifest.
-• Add provider opens a searchable list of the three supported API providers.
-• ChatGPT, GitHub Copilot, and Google Gemini offer browser authorization through Connect.
-• Google Desktop OAuth credentials and a GitHub device-flow Client ID can be configured in the app.
-• Subscription connections remain separate from API keys, with verified account identity, cancellation, and Keychain storage.
-• Copilot uses the official SDK with tools disabled and the selected model enforced.
-• GitHub device-flow credentials support expiring access tokens and refresh-token rotation.
-• Learner files, connections, and settings are preserved.
+• Plan-only mode blocks API-key and Google Cloud OAuth inference in native code.
+• ChatGPT and GitHub Copilot browser connections remain available.
+• Copilot checks included allowance before each turn and stops if paid overages are enabled, allowance is exhausted, or quota cannot be verified.
+• Google API setup is disabled because it uses billing separate from the Google AI plan. Open Gemini launches Google's own app.
+• Existing credentials, learner files, model choices, and settings are preserved.

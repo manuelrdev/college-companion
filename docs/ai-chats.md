@@ -1,5 +1,7 @@
 # AI chats — macOS implementation and validation
 
+**Current production policy:** The owner requires existing plan allowances with no extra charges. API-key and Google Cloud OAuth dispatch are blocked in native code. Use ChatGPT or Copilot account authorization; Copilot requests additionally require verifiable included quota with overages disabled. The direct API adapters below remain covered by isolated protocol fixtures and cannot be enabled from this build's UI. See [plan-only policy](provider-authorization.md#plan-only-policy-for-this-personal-build).
+
 The app supports streaming text conversations through OpenAI, Anthropic, and Google Gemini API keys, plus account authorization for ChatGPT, Google Gemini, and GitHub Copilot. Google and GitHub require app registration before sign-in. Google Gemini replaces Grok; the original brief is preserved as historical input.
 
 ## Getting started

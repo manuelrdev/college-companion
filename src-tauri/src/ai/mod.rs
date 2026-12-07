@@ -1,3 +1,4 @@
+mod billing;
 mod copilot;
 mod credentials;
 mod ledger;
@@ -160,6 +161,12 @@ impl AiService {
     pub fn end_maintenance(&mut self) {
         self.maintenance = false;
     }
+    fn check_auth(&self, method: AuthMethod) -> Result<()> {
+        if !self.test_mode {
+            billing::require_plan(method)?;
+        }
+        Ok(())
+    }
     fn persist(&mut self, mut config: AiConfig) -> Result<()> {
         config.revision_id = Uuid::new_v4();
         atomic_json(&self.support.join("ai-settings.json"), &config, true)?;
@@ -184,6 +191,7 @@ impl AiService {
                     format!("Reconnect the provider for the {} tier.", tier.id()),
                 )
             })?;
+        self.check_auth(connection.auth_method)?;
         let model = self
             .catalog
             .models
@@ -238,6 +246,7 @@ impl AiService {
             ready: issues.is_empty(),
             setup_issues: issues,
             test_mode: self.test_mode,
+            plan_only: !self.test_mode,
         }
     }
     fn snapshot(&self) -> Result<Snapshot> {
@@ -435,6 +444,7 @@ pub struct SessionList {
 }
 
 pub async fn connect(service: SharedAi, input: ConnectInput) -> Result<AiStatus> {
+    lock(&service)?.check_auth(AuthMethod::ApiKey)?;
     if input.provider == Provider::Copilot {
         return Err(AppError::new(
             "oauth_required",

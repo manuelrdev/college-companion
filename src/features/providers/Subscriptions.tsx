@@ -220,9 +220,11 @@ export function Subscriptions({
               <div>
                 <strong>{row.name}</strong>
                 <small>
-                  {connection
-                    ? (connection.accountName ?? connection.label)
-                    : row.caption}
+                  {row.method === "google" && status.planOnly
+                    ? "This connection uses separate API billing. Use Gemini directly with your Google plan."
+                    : connection
+                      ? (connection.accountName ?? connection.label)
+                      : row.caption}
                 </small>
                 {connection && (
                   <span className="connected-label">
@@ -232,7 +234,7 @@ export function Subscriptions({
               </div>
               <button
                 className="button secondary small"
-                disabled={busy}
+                disabled={busy || (row.method === "google" && status.planOnly)}
                 aria-label={`${connection ? "Reconnect" : "Connect"} ${row.name}`}
                 title={
                   row.method === "chatgpt" ? "Continue with ChatGPT" : undefined
@@ -245,15 +247,21 @@ export function Subscriptions({
                 className="text-link"
                 onClick={() =>
                   void manage(
-                    connection && row.method === "google"
-                      ? "google-account-access"
-                      : connection && row.method === "copilot"
-                        ? "github-account-access"
-                        : row.manage,
+                    row.method === "google" && status.planOnly
+                      ? "gemini-app"
+                      : connection && row.method === "google"
+                        ? "google-account-access"
+                        : connection && row.method === "copilot"
+                          ? "github-account-access"
+                          : row.manage,
                   )
                 }
               >
-                {row.method === "chatgpt" ? "Manage usage" : "Manage…"}
+                {row.method === "chatgpt"
+                  ? "Manage usage"
+                  : row.method === "google" && status.planOnly
+                    ? "Open Gemini"
+                    : "Manage…"}
               </button>
               {connection && (
                 <button
@@ -269,7 +277,9 @@ export function Subscriptions({
               {row.method !== "chatgpt" && (
                 <button
                   className="icon-button"
-                  disabled={busy}
+                  disabled={
+                    busy || (row.method === "google" && status.planOnly)
+                  }
                   aria-label={`Configure ${row.name} authorization`}
                   onClick={() => setPanel(row.method as "google" | "copilot")}
                 >

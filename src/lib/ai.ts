@@ -82,6 +82,7 @@ const statusSchema = z.object({
   ready: z.boolean(),
   setupIssues: z.array(z.string()),
   testMode: z.boolean(),
+  planOnly: z.boolean().default(true),
 });
 export type AiStatus = z.infer<typeof statusSchema>;
 const usageSchema = z.object({
@@ -256,6 +257,9 @@ export function availableModels(status: AiStatus, tier: Tier) {
     status.catalog.models
       .filter(
         (model) =>
+          (!status.planOnly ||
+            connection.authMethod === "chatgpt" ||
+            connection.authMethod === "copilot") &&
           model.provider === connection.provider &&
           (tier !== "vision" || model.vision) &&
           connection.modelIds.some(

@@ -1,5 +1,13 @@
 # Provider selection and browser authorization
 
+## Plan-only policy for this personal build
+
+The owner requires existing subscription allowances with no additional charges. The native service blocks API-key connections and Google Cloud OAuth inference in production, including saved assignments and the final request dispatcher. The provider hub disables those connection paths. Isolated loopback protocol fixtures remain available in debug testing only.
+
+ChatGPT plan authorization and GitHub Copilot remain available. Before each Copilot turn, the app checks account quota and refuses requests if paid overages are allowed, quota is exhausted, or included allowance cannot be verified. Keep the provider's additional-spending budget at $0 as the server-side limit. No provider fallback, Cloud billing activation, credit purchase, or budget increase is performed.
+
+The Google connection described below is an API connection, not a Google AI subscription connection, and is disabled under this policy. **Open Gemini** opens Google's own app so the owner can use their plan there. The Google project created for registration has no billing enabled and Gemini API activation was not submitted.
+
 **Models & providers → Add provider** opens a searchable list of the implemented OpenAI, Anthropic, and Google Gemini API adapters. API-key connections stay separate from account/subscription connections; one does not overwrite the other.
 
 The account section offers **Connect** for ChatGPT, GitHub Copilot, and Google Gemini. The app opens the system browser for the provider's authorization. It shows pending status and a cancellation button. Tokens stay in macOS Keychain, while settings contain only connection references, verified display identity, model availability, and non-secret client registration data. Failed/canceled authorization preserves existing connections. Authorize only in the provider's browser page; do not paste tokens into chat or application source.
