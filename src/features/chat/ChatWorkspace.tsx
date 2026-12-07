@@ -27,7 +27,6 @@ import {
 import { Constellation } from "../../components/Brand";
 import {
   aiApi,
-  spendLabel,
   tierLabels,
   providerNames,
   type AiStatus,
@@ -37,7 +36,18 @@ import {
   type RoutingMode,
   type ChatMessage,
 } from "../../lib/ai";
-import { errorMessage } from "../../lib/ipc";
+import { errorMessage, nativeAvailable } from "../../lib/ipc";
+import { studyApi } from "../../lib/study";
+import type { Citation, Chapter, Phase } from "../../lib/study-contracts";
+import type { SearchScope } from "../../lib/contracts";
+import {
+  LearningStepper,
+  StudyChips,
+  PlanStatus,
+} from "../study/LearningControls";
+import { SourceViewer, CitationButtons } from "../study/SourceViewer";
+import { ScopePills } from "../library/LibraryControls";
+import { Modal } from "../../components/Modal";
 import type { ClassSummary } from "../../lib/contracts";
 
 const MarkdownMessage = lazy(() => import("./MarkdownMessage"));
@@ -55,16 +65,48 @@ export function ChatWorkspace({
   onSetup,
   onBusyChange,
   onSaved,
+  onSource,
+  seed,
+  onSeedUsed,
 }: {
   classroom: ClassSummary;
   status: AiStatus | null;
   onSetup: () => void;
   onBusyChange: (busy: boolean) => void;
   onSaved: () => void;
+  onSource?: (c: Citation) => void;
+  seed?: { id: string; text: string; scope: SearchScope } | null;
+  onSeedUsed?: () => void;
 }) {
   const [session, setSession] = useState<Session | null>(null);
+  const [phase, setPhase] = useState<Phase>("measure");
+  const [chapterId, setChapterId] = useState<string | null>(null);
+  const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [scope, setScope] = useState<SearchScope>("class");
+  const [source, setSource] = useState<Citation | null>(null);
+  const [pin, setPin] = useState<{
+    text: string;
+    citations: Citation[];
+  } | null>(null);
+  const [pinTitle, setPinTitle] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinError, setPinError] = useState("");
+  const consumedSeed = useRef<string | null>(null);
+  useEffect(() => {
+    if (nativeAvailable)
+      void studyApi
+        .status(classroom.id)
+        .then((s) => setChapters(s.chapters))
+        .catch(() => {});
+  }, [classroom.id, classroom.chapterCount]);
+  function openSource(c: Citation) {
+    if (onSource) onSource(c);
+    else setSource(c);
+  }
+
   const [history, setHistory] = useState<SessionSummary[]>([]);
   const [busy, setBusy] = useState(false);
+  const [attaching, setAttaching] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [warning, setWarning] = useState("");
@@ -84,6 +126,8 @@ export function ChatWorkspace({
   function chooseDraft(value: Session | null) {
     currentSession.current = value;
     setSession(value);
+    setPhase(value?.phase ?? "measure");
+    setChapterId(value?.chapterId ?? null);
     try {
       localStorage.setItem(selectionKey, value?.id ?? "new");
       const key = `college-companion-prompt:${classroom.id}:${value?.id ?? "new"}`;
@@ -182,26 +226,31 @@ export function ChatWorkspace({
   function setCurrent(value: Session) {
     currentSession.current = value;
     setSession(value);
+    setPhase(value.phase ?? "measure");
+    setChapterId(value.chapterId ?? null);
   }
   async function send(
     retryId: string | null = null,
     override: RoutingMode = mode,
+    options?: { text: string; scope: SearchScope; id: string },
   ) {
+    const question = options?.text ?? prompt;
     if (
       classroom.readOnly ||
+      attaching ||
       busy ||
       loading ||
       !status?.ready ||
-      (!retryId && !prompt.trim())
+      (!retryId && !question.trim())
     )
       return;
-    if (prompt.length > 16_000 || reasoning.length > 4_000) {
+    if (question.length > 16_000 || reasoning.length > 4_000) {
       setError(
         "Keep your question under 16,000 characters and your reasoning under 4,000 characters.",
       );
       return;
     }
-    const requestId = crypto.randomUUID();
+    const requestId = options?.id ?? crypto.randomUUID();
     activeRequest.current = requestId;
     setBusy(true);
     onBusyChange(true);
@@ -209,19 +258,22 @@ export function ChatWorkspace({
     setWarning("");
     setStatusText("Preparing your session…");
     atBottom.current = true;
-    const existing = currentSession.current;
+    const existing = options ? null : currentSession.current;
     let started = false;
     try {
-      const value = await aiApi.send(
+      const value = await (options ? studyApi.ask : aiApi.send)(
         {
           classId: classroom.id,
           sessionId: existing?.id ?? null,
           expectedRevision: existing?.revisionId ?? null,
           requestId,
-          prompt: retryId ? "" : prompt,
+          prompt: retryId ? "" : question,
           thinkOutLoud: retryId ? null : reasoning.trim() || null,
           mode: override,
           retryMessageId: retryId,
+          chapterId: options ? null : chapterId,
+          phase: options ? "teach" : phase,
+          memoryScope: options?.scope ?? scope,
         },
         (event) => {
           if (activeRequest.current !== requestId) return;
@@ -306,6 +358,72 @@ export function ChatWorkspace({
     e.preventDefault();
     await send();
   }
+  useEffect(() => {
+    if (
+      !seed ||
+      loading ||
+      busy ||
+      !status?.ready ||
+      consumedSeed.current === seed.id
+    )
+      return;
+    consumedSeed.current = seed.id;
+    chooseDraft(null);
+    setPrompt(seed.text);
+    setScope(seed.scope);
+    onSeedUsed?.();
+    void send(null, mode, seed);
+  }, [seed, loading, status?.ready]);
+  async function attachMaterial() {
+    setAttaching(true);
+    onBusyChange(true);
+    setError("");
+    try {
+      const result = await studyApi.import(classroom.id, chapterId);
+      if (result) {
+        setChapters(result.chapters);
+        setWarning(
+          "Material saved locally. Extraction is queued; review its status in Chapters before asking about it.",
+        );
+        onSaved();
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setAttaching(false);
+      onBusyChange(false);
+    }
+  }
+  async function studySettings(nextPhase: Phase, nextChapter = chapterId) {
+    if (busy || attaching || loading || classroom.readOnly) return;
+    const previousPhase = phase,
+      previousChapter = chapterId;
+    setPhase(nextPhase);
+    setChapterId(nextChapter);
+    const current = currentSession.current;
+    if (!current) return;
+    setLoading(true);
+    onBusyChange(true);
+    try {
+      setCurrent(
+        await studyApi.setStudy(
+          classroom.id,
+          current.id,
+          current.revisionId,
+          nextChapter,
+          nextPhase,
+        ),
+      );
+      onSaved();
+    } catch (e) {
+      setPhase(previousPhase);
+      setChapterId(previousChapter);
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+      onBusyChange(false);
+    }
+  }
   const last = session?.messages.at(-1);
   const lastFailed =
     last &&
@@ -314,6 +432,69 @@ export function ChatWorkspace({
   const needsChoice = lastFailed && last.errorCode === "intent_required";
   return (
     <div className="chat-workspace">
+      {source && (
+        <SourceViewer citation={source} onClose={() => setSource(null)} />
+      )}
+      {pin && (
+        <Modal
+          title="Save an idea"
+          busy={pinBusy}
+          onClose={() => setPin(null)}
+          wide
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              setPinBusy(true);
+              setPinError("");
+              void studyApi
+                .idea(classroom.id, {
+                  id: null,
+                  expectedRevision: null,
+                  title: pinTitle,
+                  body: pin.text,
+                  citations: pin.citations,
+                })
+                .then(() => {
+                  setPin(null);
+                  onSaved();
+                })
+                .catch((e) => setPinError(errorMessage(e)))
+                .finally(() => setPinBusy(false));
+            }}
+          >
+            <label>
+              Idea title
+              <input
+                required
+                value={pinTitle}
+                maxLength={200}
+                onChange={(e) => setPinTitle(e.target.value)}
+              />
+            </label>
+            <label>
+              Proposition
+              <textarea
+                value={pin.text}
+                maxLength={16000}
+                rows={8}
+                onChange={(e) => setPin({ ...pin, text: e.target.value })}
+              />
+            </label>
+            {pinError && (
+              <p role="alert" className="notice error">
+                {pinError}
+              </p>
+            )}
+            <div className="modal-actions">
+              <button className="button primary" disabled={pinBusy}>
+                Save to knowledge graph
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
       {status?.testMode && (
         <div className="test-chat-banner">
           ISOLATED TEST SERVER · Responses are synthetic test fixtures
@@ -325,7 +506,7 @@ export function ChatWorkspace({
           <select
             aria-label="Saved sessions"
             value={session?.id ?? ""}
-            disabled={busy || loading}
+            disabled={busy || attaching || loading}
             onChange={(e) => void openSession(e.target.value)}
           >
             <option value="">New learning session</option>
@@ -338,19 +519,49 @@ export function ChatWorkspace({
           <ChevronDown size={12} />
         </div>
         <div className="session-toolbar-right">
-          <span title="Estimates use standard paid API rates on this device. Free tiers, credits, discounts, and provider billing may differ.">
-            {spendLabel(classSpend)}
-            <small>this class · this device</small>
-          </span>
+          <PlanStatus
+            status={status}
+            spend={classSpend}
+            detail="this class · this device"
+          />
           <button
             className="button secondary small"
-            disabled={classroom.readOnly || busy || loading}
+            disabled={classroom.readOnly || busy || attaching || loading}
             onClick={() => void openSession("")}
           >
             <Plus size={13} />
             New session
           </button>
         </div>
+      </div>
+      <LearningStepper
+        phase={phase}
+        busy={busy || attaching || loading || classroom.readOnly}
+        onChange={(p) => void studySettings(p)}
+      />
+      <div className="chat-source-controls">
+        <label>
+          Chapter focus
+          <select
+            aria-label="Chapter focus"
+            value={chapterId ?? ""}
+            disabled={busy || attaching || loading || classroom.readOnly}
+            onChange={(e) => void studySettings(phase, e.target.value || null)}
+          >
+            <option value="">Whole class</option>
+            {chapters.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        <ScopePills
+          scope={scope}
+          onChange={setScope}
+          hasClass={true}
+          selfStudy={classroom.semesterId === null}
+        />
       </div>
       {loading ? (
         <div className="chat-loading">
@@ -379,6 +590,22 @@ export function ChatWorkspace({
                   key={message.id}
                   message={message}
                   onError={setError}
+                  citations={session.citationMap?.[message.id] ?? []}
+                  onSource={openSource}
+                  onPin={
+                    classroom.readOnly
+                      ? undefined
+                      : (text, citations) => {
+                          setPin({ text: text.slice(0, 16000), citations });
+                          setPinTitle(
+                            text
+                              .split("\n")[0]
+                              .replace(/^[#* ]+/, "")
+                              .slice(0, 160),
+                          );
+                          setPinError("");
+                        }
+                  }
                 />
               ))}
             </div>
@@ -388,21 +615,12 @@ export function ChatWorkspace({
               <span className="section-kicker">
                 BUILD UNDERSTANDING, ONE CONNECTION AT A TIME
               </span>
-              <h2>Knowledge graph</h2>
+              <h2>Learning sessions</h2>
               <p>
                 Start a session to begin learning.
                 <br />
                 Your conversations are saved in this class folder.
               </p>
-              <div className="learning-loop">
-                <span>Measure</span>
-                <ArrowRightIcon />
-                <span>Plan</span>
-                <ArrowRightIcon />
-                <span>Teach</span>
-                <ArrowRightIcon />
-                <span>Practice</span>
-              </div>
             </div>
           )}
         </div>
@@ -510,6 +728,15 @@ export function ChatWorkspace({
                 {statusText || "Your companion is writing…"}
               </div>
             )}
+            <StudyChips
+              busy={busy || attaching || loading}
+              onChoose={(text, p, past) => {
+                setPrompt(text);
+                setPhase(p);
+                if (past) setScope("include-past");
+                textarea.current?.focus();
+              }}
+            />
             <form
               className={`composer live-composer ${busy ? "generating" : ""}`}
               onSubmit={submit}
@@ -531,7 +758,7 @@ export function ChatWorkspace({
               <textarea
                 ref={textarea}
                 aria-label="Learning prompt"
-                disabled={!status?.ready || busy || loading}
+                disabled={!status?.ready || busy || attaching || loading}
                 value={prompt}
                 maxLength={16000}
                 onChange={(e) => setPrompt(e.target.value)}
@@ -552,9 +779,10 @@ export function ChatWorkspace({
                 <button
                   type="button"
                   className="icon-button"
-                  disabled
+                  disabled={busy || attaching || loading || classroom.readOnly}
+                  onClick={() => void attachMaterial()}
                   aria-label="Attach material"
-                  title="Material importing is a later batch"
+                  title="Attach local material to this chapter or class"
                 >
                   <Paperclip size={16} />
                 </button>
@@ -593,7 +821,9 @@ export function ChatWorkspace({
                   <button
                     className="chat-send-button"
                     type="submit"
-                    disabled={!status?.ready || loading || !prompt.trim()}
+                    disabled={
+                      !status?.ready || loading || attaching || !prompt.trim()
+                    }
                     aria-label="Send message"
                   >
                     <ArrowUp size={16} />
@@ -604,11 +834,15 @@ export function ChatWorkspace({
             <div className="chat-caption">
               <span>
                 <ShieldCheck size={10} />
-                Only this conversation and learner context go to your selected
-                provider.
+                Your question, conversation, and selected local excerpts go to
+                your provider.
               </span>
               {session && (
-                <span>{spendLabel(sessionSpend)} · this session</span>
+                <PlanStatus
+                  status={status}
+                  spend={sessionSpend}
+                  detail="this session"
+                />
               )}
             </div>
           </>
@@ -623,8 +857,14 @@ function ArrowRightIcon() {
 function Message({
   message,
   onError,
+  citations,
+  onSource,
+  onPin,
 }: {
   message: ChatMessage;
+  citations: Citation[];
+  onSource: (c: Citation) => void;
+  onPin?: (text: string, citations: Citation[]) => void;
   onError: (message: string) => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -676,7 +916,12 @@ function Message({
                   </span>
                 }
               >
-                <MarkdownMessage content={message.content} onError={onError} />
+                <MarkdownMessage
+                  content={message.content}
+                  onError={onError}
+                  citations={citations}
+                  onSource={onSource}
+                />
               </Suspense>
             ) : (
               message.content
@@ -689,6 +934,9 @@ function Message({
             <span />
           </div>
         ) : null}
+        {assistant && citations.length > 0 && (
+          <CitationButtons citations={citations} onOpen={onSource} />
+        )}
         {message.thinkOutLoud && (
           <details className="student-reasoning">
             <summary>My reasoning</summary>
@@ -702,6 +950,14 @@ function Message({
         )}
         {assistant && message.content && message.status !== "pending" && (
           <div className="message-footer">
+            {onPin && (
+              <button
+                className="text-link"
+                onClick={() => onPin(message.content, citations)}
+              >
+                Save idea
+              </button>
+            )}
             <button className="text-link" onClick={() => void copy()}>
               {copied ? <Check size={11} /> : <Copy size={11} />}{" "}
               {copied ? "Copied" : "Copy"}

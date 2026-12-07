@@ -1,5 +1,7 @@
 import { invoke, Channel } from "@tauri-apps/api/core";
 import { z } from "zod";
+import { citationSchema, phaseSchema, type Phase } from "./study-contracts";
+import type { SearchScope } from "./contracts";
 
 export const tiers = ["strong", "cheap", "vision", "coding"] as const;
 export type Tier = (typeof tiers)[number];
@@ -120,7 +122,7 @@ const messageSchema = z.object({
 });
 export type ChatMessage = z.infer<typeof messageSchema>;
 export const sessionSchema = z.object({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.union([z.literal(1), z.literal(2)]),
   id: z.uuid(),
   revisionId: z.uuid(),
   parentRevisionIds: z.array(z.uuid()),
@@ -131,6 +133,9 @@ export const sessionSchema = z.object({
   title: z.string(),
   intent: z.enum(tiers).nullable(),
   messages: z.array(messageSchema),
+  chapterId: z.uuid().nullable().optional(),
+  phase: phaseSchema.optional(),
+  citationMap: z.record(z.string(), citationSchema.array()).optional(),
 });
 export type Session = z.infer<typeof sessionSchema>;
 const sessionSummarySchema = z.object({
@@ -171,6 +176,9 @@ export type SendInput = {
   thinkOutLoud: string | null;
   mode: RoutingMode;
   retryMessageId: string | null;
+  chapterId?: string | null;
+  phase?: Phase;
+  memoryScope?: SearchScope | null;
 };
 export const aiApi = {
   subscriptionSetup: async () =>

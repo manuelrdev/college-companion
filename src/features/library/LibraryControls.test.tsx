@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   chooseRoot: vi.fn(),
 }));
 vi.mock("../../lib/ipc", () => ({
+  nativeAvailable: false,
   api: mocks,
   errorMessage: (e: { message: string }) => e.message,
 }));
@@ -46,8 +47,14 @@ const data: Bootstrap = {
 };
 beforeEach(() => {
   vi.resetAllMocks();
-  HTMLDialogElement.prototype.showModal = vi.fn(function(this:HTMLDialogElement){this.setAttribute("open","");});
-  HTMLDialogElement.prototype.close = vi.fn(function(this:HTMLDialogElement){this.removeAttribute("open");});
+  HTMLDialogElement.prototype.showModal = vi.fn(function (
+    this: HTMLDialogElement,
+  ) {
+    this.setAttribute("open", "");
+  });
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.removeAttribute("open");
+  });
 });
 afterEach(cleanup);
 it("requires a reviewed native migration before applying and keeps the modal after failure", async () => {

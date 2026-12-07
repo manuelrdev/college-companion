@@ -1,0 +1,249 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "BundleManifest",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "scope": {
+      "$ref": "#/$defs/Scope"
+    },
+    "label": {
+      "type": "string"
+    },
+    "createdAt": {
+      "type": "string"
+    },
+    "library": {
+      "$ref": "#/$defs/Library"
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/FileState"
+      }
+    },
+    "tombstones": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/FileState"
+      },
+      "default": {}
+    },
+    "conflicts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Conflict"
+      },
+      "default": []
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "id",
+    "scope",
+    "label",
+    "createdAt",
+    "library",
+    "files"
+  ],
+  "$defs": {
+    "Scope": {
+      "type": "string",
+      "enum": [
+        "class",
+        "semester",
+        "library"
+      ]
+    },
+    "Library": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 1
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "revisionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "parentRevisionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "writerDeviceId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "semesters": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "classes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Membership"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion",
+        "id",
+        "revisionId",
+        "parentRevisionIds",
+        "writerDeviceId",
+        "createdAt",
+        "updatedAt",
+        "semesters",
+        "classes"
+      ]
+    },
+    "Membership": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "semesterId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path"
+      ]
+    },
+    "FileState": {
+      "type": "object",
+      "properties": {
+        "sha256": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "revisionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "parentRevisionIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "writerDeviceId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "logicalTime": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "updatedAt": {
+          "type": "string"
+        },
+        "tombstone": {
+          "type": "boolean"
+        },
+        "clock": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sha256",
+        "size",
+        "revisionId",
+        "parentRevisionIds",
+        "writerDeviceId",
+        "logicalTime",
+        "updatedAt",
+        "tombstone"
+      ]
+    },
+    "Conflict": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "path": {
+          "type": "string"
+        },
+        "local": {
+          "$ref": "#/$defs/FileState"
+        },
+        "remote": {
+          "$ref": "#/$defs/FileState"
+        },
+        "copyPath": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "peer": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "local",
+        "remote",
+        "peer"
+      ]
+    }
+  }
+}

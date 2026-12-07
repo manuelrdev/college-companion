@@ -1,11 +1,20 @@
 pub mod ai;
 mod error;
+mod feature_commands;
+#[cfg(test)]
+mod feature_tests;
 mod index;
 pub mod library;
+pub mod portability;
 pub mod records;
 mod storage;
+pub mod study;
+pub mod sync;
+pub mod themes;
+mod transfer_commands;
 mod updates;
 mod vault;
+mod workspace;
 
 use error::{AppError, Result};
 use records::{ClassInput, ProfileInput};
@@ -153,9 +162,8 @@ async fn ai_send(
     state: State<'_, AppState>,
     ai_state: State<'_, AiState>,
 ) -> Result<ai::Session> {
-    let class = input.class_id;
-    let context = with_service(&state, move |service| service.chat_context(class)).await?;
-    ai::send(ai_state.0.clone(), context, input, on_event).await
+    let (context, citations) = feature_commands::grounding(&state, &input, false).await?;
+    ai::send_grounded(ai_state.0.clone(), context, input, on_event, citations).await
 }
 #[tauri::command]
 async fn ai_cancel(request_id: Uuid, state: State<'_, AiState>) -> Result<()> {
@@ -359,8 +367,14 @@ async fn library_migrate(
     token: Uuid,
     state: State<'_, AppState>,
     ai_state: State<'_, AiState>,
+    jobs: State<'_, study::jobs::Runtime>,
 ) -> Result<Bootstrap> {
-    vault_maintenance(&state, &ai_state, move |s| s.migrate(token)).await
+    let jobs = jobs.inner().clone();
+    vault_maintenance(&state, &ai_state, move |s| {
+        jobs.require_idle(&s.class_members()?.iter().map(|c| c.id).collect::<Vec<_>>())?;
+        s.migrate(token)
+    })
+    .await
 }
 #[tauri::command]
 async fn semester_list(state: State<'_, AppState>) -> Result<Vec<vault::SemesterSummary>> {
@@ -391,8 +405,17 @@ async fn semester_set_status(
     expected_revision: Uuid,
     state: State<'_, AppState>,
     ai_state: State<'_, AiState>,
+    jobs: State<'_, study::jobs::Runtime>,
 ) -> Result<Bootstrap> {
+    let jobs = jobs.inner().clone();
     vault_maintenance(&state, &ai_state, move |s| {
+        jobs.require_idle(
+            &s.class_members()?
+                .iter()
+                .filter(|c| c.semester_id == Some(id))
+                .map(|c| c.id)
+                .collect::<Vec<_>>(),
+        )?;
         s.semester_set_status(id, status, expected_revision)
     })
     .await
@@ -547,6 +570,8 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(updates::UpdateState::default())
+        .manage(study::jobs::Runtime::new())
+        .manage(sync::runtime::Runtime::default())
         .setup(|app| {
             // Debug smoke tests can isolate settings/cache from the learner's real data.
             // Production builds always use the OS-provided application directories.
@@ -568,11 +593,51 @@ pub fn run() {
             let test_base: Option<String> = None;
             let ai_service = ai::AiService::new(support.clone(), test_base)?;
             app.manage(AiState(Arc::new(Mutex::new(ai_service))));
-            let service = VaultService::new(support, cache)?;
+            let service = VaultService::new(support.clone(), cache)?;
             app.manage(AppState(Arc::new(Mutex::new(service))));
+            study::jobs::resume(app.handle(), &support);
+            sync::runtime::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            transfer_commands::bundle_export,
+            transfer_commands::bundle_inspect,
+            transfer_commands::bundle_import,
+            transfer_commands::sync_status,
+            transfer_commands::sync_configure,
+            transfer_commands::sync_choose_bridge,
+            transfer_commands::sync_now,
+            transfer_commands::sync_pair_offer,
+            transfer_commands::sync_pair,
+            transfer_commands::sync_forget_peer,
+            transfer_commands::sync_resolve,
+            transfer_commands::sync_restore,
+            transfer_commands::sync_compare,
+            feature_commands::theme_status,
+            feature_commands::theme_preview,
+            feature_commands::theme_apply,
+            feature_commands::theme_save_custom,
+            feature_commands::theme_delete_custom,
+            feature_commands::school_palette_extract,
+            feature_commands::theme_apply_school,
+            feature_commands::study_status,
+            feature_commands::chapter_upsert,
+            feature_commands::material_import,
+            feature_commands::material_add_text,
+            feature_commands::material_set_transcript,
+            feature_commands::ingestion_status,
+            feature_commands::ingestion_cancel,
+            feature_commands::ingestion_retry,
+            feature_commands::syllabus_preview,
+            feature_commands::syllabus_apply,
+            feature_commands::memory_search,
+            feature_commands::memory_ask,
+            feature_commands::proposition_save,
+            feature_commands::reasoning_chain_save,
+            feature_commands::graph_layout_save,
+            feature_commands::source_open,
+            feature_commands::session_set_study,
+            feature_commands::session_start_from_chapter,
             get_bootstrap,
             choose_storage_root,
             finish_onboarding,

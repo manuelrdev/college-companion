@@ -23,6 +23,11 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
+import {
+  ExportButton,
+  useSyncStatus,
+} from "../features/settings/TransferPanels";
+import { transferApi } from "../lib/transfer";
 import { Brand } from "../components/Brand";
 import { Onboarding } from "../features/onboarding/Onboarding";
 import {
@@ -37,7 +42,19 @@ import {
 import { api, errorMessage, nativeAvailable } from "../lib/ipc";
 import { aiApi, type AiStatus } from "../lib/ai";
 import { ProviderHub } from "../features/providers/ProviderHub";
+import { ChaptersWorkspace } from "../features/study/ChaptersWorkspace";
+import { GraphWorkspace } from "../features/study/GraphWorkspace";
+import { MemoryWorkspace } from "../features/study/MemoryWorkspace";
+import { SourceViewer } from "../features/study/SourceViewer";
+import {
+  LearningGuide,
+  type GuideAction,
+} from "../features/guide/LearningGuide";
+import type { Citation } from "../lib/study-contracts";
+import type { SearchScope } from "../lib/contracts";
+import { listen } from "@tauri-apps/api/event";
 import { ChatWorkspace } from "../features/chat/ChatWorkspace";
+import { useAppearance } from "../features/themes/ThemeProvider";
 import { Settings } from "../features/settings/Settings";
 import {
   SemesterSwitcher,
@@ -54,7 +71,7 @@ const preview: Bootstrap = {
   classes: [],
   activeClassId: null,
   warnings: [],
-  appVersion: "0.5.0",
+  appVersion: "0.6.0",
   libraryId: null,
   semesters: [],
   activeSemesterId: null,
@@ -64,9 +81,15 @@ const preview: Bootstrap = {
 };
 
 export default function App() {
+  const appearance = useAppearance();
+  const syncStatus = useSyncStatus();
   const [data, setData] = useState<Bootstrap | null>(
     nativeAvailable ? null : preview,
   );
+  useEffect(() => {
+    if (data?.profile && nativeAvailable)
+      void appearance.refresh().catch(() => {});
+  }, [data?.rootPath, data?.profile?.revisionId]);
   const [error, setError] = useState("");
   const [operationBusy, setBusy] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
@@ -79,9 +102,20 @@ export default function App() {
         .then(setAiStatus)
         .catch((error) => setError(errorMessage(error)));
   }, [data?.profile?.id]);
-  const [view, setView] = useState<"library" | "graph" | "archive" | "search">(
-    "graph",
-  );
+  const [view, setView] = useState<
+    "library" | "graph" | "archive" | "search" | "memory"
+  >("graph");
+  const [workspaceTab, setWorkspaceTab] = useState<
+    "sessions" | "chapters" | "ideas"
+  >("sessions");
+  const [source, setSource] = useState<Citation | null>(null);
+  const [guide, setGuide] = useState(false);
+  const [settingsTab, setSettingsTab] = useState("updates");
+  const [chatSeed, setChatSeed] = useState<{
+    id: string;
+    text: string;
+    scope: SearchScope;
+  } | null>(null);
   const [dialog, setDialog] = useState<
     | "class"
     | "profile"
@@ -126,11 +160,78 @@ export default function App() {
       setBusy(false);
     }
   }
+  useEffect(() => {
+    if (!nativeAvailable) return;
+    let stopped = false;
+    let release: (() => void) | undefined;
+    void listen("library://changed", () => {
+      void refresh();
+    }).then((fn) => {
+      if (stopped) fn();
+      else release = fn;
+    });
+    return () => {
+      stopped = true;
+      release?.();
+    };
+  }, [refresh]);
+  useEffect(() => {
+    if (!nativeAvailable) return;
+    const release = listen("study://changed", () => {
+      void refresh();
+    });
+    return () => {
+      void release.then((fn) => fn());
+    };
+  }, [refresh]);
+  function guideAction(action: GuideAction) {
+    setGuide(false);
+    if (action === "migration" || action === "semester" || action === "class") {
+      setDialog(action);
+      return;
+    }
+    if (["sync", "portability", "appearance"].includes(action)) {
+      setSettingsTab(action);
+      setDialog("settings");
+      return;
+    }
+    if (action === "models") {
+      setDialog("models");
+      return;
+    }
+    if (action === "self-study") {
+      void run(() => api.selectWorkspace(null)).then((ok) => {
+        if (ok) setView("library");
+      });
+      return;
+    }
+    if (action === "memory") {
+      setView("memory");
+      return;
+    }
+    setView("graph");
+    setWorkspaceTab(
+      action === "chapters"
+        ? "chapters"
+        : action === "ideas"
+          ? "ideas"
+          : "sessions",
+    );
+    if (action === "practice")
+      setChatSeed({
+        id: crypto.randomUUID(),
+        text: "Give me a practice exercise based on the available chapter material. Ask which topic if none is selected.",
+        scope: "class",
+      });
+  }
   async function openClass() {
     if (await run(api.openClass)) setView("graph");
   }
   async function selectClass(id: string) {
-    if (await run(() => api.selectClass(id))) setView("graph");
+    if (await run(() => api.selectClass(id))) {
+      setView("graph");
+      setWorkspaceTab("sessions");
+    }
   }
   const active = data?.classes.find((item) => item.id === data.activeClassId);
 
@@ -238,7 +339,10 @@ export default function App() {
           </button>
           <button
             className={view === "graph" && active ? "active" : ""}
-            onClick={() => setView("graph")}
+            onClick={() => {
+              setView("graph");
+              setWorkspaceTab("ideas");
+            }}
             disabled={!active || busy}
           >
             <Network size={17} />
@@ -261,11 +365,12 @@ export default function App() {
             Past semesters
           </button>
           <button
-            disabled
-            title="Consult Memory arrives with the tutoring engine"
+            className={view === "memory" ? "active" : ""}
+            disabled={busy}
+            onClick={() => setView("memory")}
           >
             <MessageSquare size={17} />
-            Consult memory<span className="soon">Soon</span>
+            Consult memory
           </button>
         </nav>
         <div className="sidebar-section-heading">
@@ -318,7 +423,10 @@ export default function App() {
           <button
             className="settings-link"
             disabled={busy}
-            onClick={() => setDialog("settings")}
+            onClick={() => {
+              setSettingsTab("updates");
+              setDialog("settings");
+            }}
           >
             <SettingsIcon size={16} /> Settings{" "}
             <small className="sidebar-version">v{data.appVersion}</small>
@@ -366,17 +474,37 @@ export default function App() {
             </strong>
           </div>
           <div className="topbar-status">
-            <span>
+            <button
+              className="icon-button"
+              title="Learning Guide"
+              aria-label="Learning Guide"
+              disabled={busy}
+              onClick={() => setGuide(true)}
+            >
+              <CircleHelp size={16} />
+            </button>
+            <button
+              className="sync-status"
+              title={syncStatus?.detail ?? "Sync settings"}
+              disabled={busy}
+              onClick={() => {
+                setSettingsTab("sync");
+                setDialog("settings");
+              }}
+            >
               <span className="status-dot" />
-              Local only
-            </span>
+              {syncStatus?.label ?? "Local only"}
+            </button>
             <div className="topbar-divider" />
             <button
               className={`icon-button ${busy ? "spinning" : ""}`}
-              aria-label="Refresh library"
+              aria-label="Sync and refresh library"
               title="Rescan saved class folders"
               disabled={busy}
-              onClick={() => void run(api.bootstrap)}
+              onClick={() => {
+                void transferApi.now();
+                void run(api.bootstrap);
+              }}
             >
               <RefreshCw size={15} />
             </button>
@@ -390,6 +518,24 @@ export default function App() {
             </button>
           </div>
         </header>
+        {!!syncStatus?.conflicts.length && (
+          <div className="archive-banner">
+            <span>
+              {syncStatus.conflicts.length} competing edits need review.
+              Recovery copies are safe.
+            </span>
+            <button
+              className="text-link"
+              disabled={busy}
+              onClick={() => {
+                setSettingsTab("sync");
+                setDialog("settings");
+              }}
+            >
+              Review conflicts
+            </button>
+          </div>
+        )}
         {data.warnings.length > 0 && (
           <div className="workspace-warning notice warning" role="status">
             {data.warnings.join(" ")}
@@ -441,6 +587,17 @@ export default function App() {
               void run(() => api.setSemesterStatus(id, status, revision))
             }
             onReveal={(id) => void run(() => api.revealFolder(null, id))}
+          />
+        ) : view === "memory" ? (
+          <MemoryWorkspace
+            data={data}
+            ready={!!aiStatus?.ready}
+            onSource={setSource}
+            onAsk={(text, scope) => {
+              setChatSeed({ id: crypto.randomUUID(), text, scope });
+              setWorkspaceTab("sessions");
+              setView("graph");
+            }}
           />
         ) : view === "search" ? (
           <SearchWorkspace
@@ -606,47 +763,74 @@ export default function App() {
                 <h1>{active.title}</h1>
                 {active.description && <p>{active.description}</p>}
               </div>
-              <button
-                className="button secondary small"
-                onClick={() => void run(() => api.revealFolder(active.id))}
-              >
-                <FolderOpen size={15} />
-                Class folder
-              </button>
-            </div>
-            <div className="graph-toolbar">
-              <div className="graph-tab">
-                <Network size={15} />
-                Learning sessions
-                <span className="tab-count">{active.sessionCount}</span>
-              </div>
-              <div className="graph-tools">
-                <button
-                  className="button ghost small"
-                  disabled
-                  title="Chain exploration arrives with the graph engine"
-                >
-                  <GitBranch size={14} />
-                  Chains
-                </button>
+              <div className="class-heading-actions">
                 <button
                   className="button secondary small"
-                  disabled
-                  title="Note importing arrives in the ingestion batch"
+                  onClick={() => void run(() => api.revealFolder(active.id))}
                 >
-                  <Plus size={14} />
-                  Import notes
+                  <FolderOpen size={15} />
+                  Class folder
                 </button>
+                <ExportButton scope="class" id={active.id} disabled={busy} />
               </div>
             </div>
-            <ChatWorkspace
-              key={active.id}
-              classroom={active}
-              status={aiStatus}
-              onSetup={() => setDialog("models")}
-              onBusyChange={setChatBusy}
-              onSaved={() => void refresh()}
-            />
+            <div className="graph-toolbar">
+              <div className="workspace-tabs" role="tablist">
+                {(
+                  [
+                    ["sessions", "Learning sessions"],
+                    ["chapters", "Chapters"],
+                    ["ideas", "Knowledge graph"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    role="tab"
+                    key={id}
+                    aria-selected={workspaceTab === id}
+                    disabled={busy}
+                    onClick={() => setWorkspaceTab(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {workspaceTab === "chapters" ? (
+              <ChaptersWorkspace
+                classroom={active}
+                onSource={setSource}
+                onBusy={setBusy}
+                onSaved={() => void refresh()}
+                onSession={(session) => {
+                  try {
+                    localStorage.setItem(
+                      "college-companion-active-session:" + active.id,
+                      session.id,
+                    );
+                  } catch {}
+                  setWorkspaceTab("sessions");
+                  void refresh();
+                }}
+              />
+            ) : workspaceTab === "ideas" ? (
+              <GraphWorkspace
+                classroom={active}
+                onSource={setSource}
+                onSaved={() => void refresh()}
+              />
+            ) : (
+              <ChatWorkspace
+                key={active.id}
+                classroom={active}
+                status={aiStatus}
+                onSetup={() => setDialog("models")}
+                onBusyChange={setChatBusy}
+                onSaved={() => void refresh()}
+                onSource={setSource}
+                seed={chatSeed}
+                onSeedUsed={() => setChatSeed(null)}
+              />
+            )}
             <footer className="class-footer">
               <span>
                 <HardDrive size={12} />
@@ -659,7 +843,7 @@ export default function App() {
                 <span className="dot-separator">·</span>
                 {active.sessionCount} sessions
               </span>
-              <button disabled={busy} onClick={() => setDialog("models")}>
+              <button disabled={busy} onClick={() => setGuide(true)}>
                 <CircleHelp size={12} />
                 Getting started
               </button>
@@ -667,6 +851,12 @@ export default function App() {
           </section>
         )}
       </main>
+      {source && (
+        <SourceViewer citation={source} onClose={() => setSource(null)} />
+      )}
+      {guide && (
+        <LearningGuide onClose={() => setGuide(false)} onAction={guideAction} />
+      )}
       {dialog === "semester" && (
         <NewSemesterDialog
           busy={busy}
@@ -720,6 +910,9 @@ export default function App() {
       {dialog === "settings" && (
         <Settings
           version={data.appVersion}
+          data={data}
+          onChanged={() => void refresh()}
+          initialTab={settingsTab}
           onClose={() => setDialog(null)}
           onModels={() => setDialog("models")}
           onBusyChange={setBusy}
@@ -728,6 +921,7 @@ export default function App() {
       {dialog === "profile" && (
         <ProfileDialog
           profile={profile}
+          onChanged={refresh}
           rootPath={data.rootPath}
           busy={busy}
           nativeError={error}

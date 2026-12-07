@@ -115,6 +115,11 @@ fn sources(root: &Path, folder: &str, result: &mut Vec<(String, String, String)>
                 let body = if ext == "json" {
                     match serde_json::from_str::<serde_json::Value>(&text) {
                         Ok(value) => {
+                            title = value
+                                .get("title")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or(&name)
+                                .to_string();
                             if folder.starts_with("sessions") {
                                 title = value
                                     .get("title")
@@ -140,7 +145,28 @@ fn sources(root: &Path, folder: &str, result: &mut Vec<(String, String, String)>
                                 || folder.starts_with("transcripts")
                             {
                                 let mut strings = vec![];
-                                collect_strings(&value, &mut strings);
+                                let structured = folder.starts_with("memory/propositions")
+                                    || folder.starts_with("memory/chains")
+                                    || name == "chapter.json";
+                                if structured {
+                                    for key in [
+                                        "body",
+                                        "explanation",
+                                        "goal",
+                                        "text",
+                                        "content",
+                                        "description",
+                                        "summary",
+                                    ] {
+                                        if let Some(text) = value.get(key).and_then(|v| v.as_str())
+                                        {
+                                            strings.push(text.to_string());
+                                        }
+                                    }
+                                } else {
+                                    collect_strings(&value, &mut strings);
+                                }
+
                                 strings.join("\n")
                             } else {
                                 continue;
@@ -184,6 +210,17 @@ fn collect_strings(value: &serde_json::Value, result: &mut Vec<String>) {
                     "writerDeviceId",
                     "schemaVersion",
                     "parentRevisionIds",
+                    "createdAt",
+                    "updatedAt",
+                    "sourceId",
+                    "classId",
+                    "chapterId",
+                    "sourceHash",
+                    "sha256",
+                    "relativePath",
+                    "originalPath",
+                    "label",
+                    "citations",
                 ]
                 .contains(&key.as_str())
                 {

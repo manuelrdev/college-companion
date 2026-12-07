@@ -19,7 +19,10 @@ struct Draft {
     message: ChatMessage,
 }
 pub fn load(root: &Path, id: Uuid, class: Uuid) -> Result<Session> {
-    let value: Session = read_json(&safe_join(root, &format!("sessions/{id}.json"))?)?;
+    let value: Session = crate::storage::read_json_versions(
+        &safe_join(root, &format!("sessions/{id}.json"))?,
+        &[1, 2],
+    )?;
     value.validate()?;
     if value.id != id || value.class_id != class {
         return Err(AppError::new(
@@ -121,6 +124,14 @@ pub fn preserve_conflict(root: &Path, session: &Session) -> Result<()> {
     })
 }
 pub fn prepare(root: &Path, device: Uuid, input: &SendInput) -> Result<Session> {
+    prepare_grounded(root, device, input, vec![])
+}
+pub fn prepare_grounded(
+    root: &Path,
+    device: Uuid,
+    input: &SendInput,
+    citations: Vec<crate::study::records::Citation>,
+) -> Result<Session> {
     crate::library::ensure_writable_class(root)?;
     let now = Utc::now();
     let mut session = if let Some(id) = input.session_id {
@@ -148,6 +159,9 @@ pub fn prepare(root: &Path, device: Uuid, input: &SendInput) -> Result<Session> 
             title: input.prompt.trim().chars().take(70).collect(),
             intent: None,
             messages: vec![],
+            chapter_id: input.chapter_id,
+            phase: input.phase.unwrap_or_default(),
+            citation_map: Default::default(),
         }
     };
     if session
@@ -177,7 +191,9 @@ pub fn prepare(root: &Path, device: Uuid, input: &SendInput) -> Result<Session> 
                 "Only the latest failed, interrupted, or stopped reply can be retried.",
             ));
         }
-        session.messages.pop();
+        if let Some(previous) = session.messages.pop() {
+            session.citation_map.remove(&previous.id);
+        }
     } else {
         if session
             .messages
@@ -232,6 +248,18 @@ pub fn prepare(root: &Path, device: Uuid, input: &SendInput) -> Result<Session> 
         usage: None,
         estimated_usd: None,
     });
+    session.schema_version = 2;
+    if let Some(phase) = input.phase {
+        session.phase = phase;
+    }
+    if let Some(chapter) = input.chapter_id {
+        session.chapter_id = Some(chapter);
+    }
+    if !citations.is_empty() {
+        session
+            .citation_map
+            .insert(session.messages.last().unwrap().id, citations);
+    }
     session.writer_device_id = device;
     session.validate()?;
     let expected = input.session_id.map(|_| session.revision_id);
@@ -314,6 +342,9 @@ mod tests {
             think_out_loud: None,
             mode: RoutingMode::Auto,
             retry_message_id: None,
+            chapter_id: None,
+            phase: None,
+            memory_scope: None,
         };
         let mut s = prepare(root.path(), Uuid::new_v4(), &request).unwrap();
         s.messages.last_mut().unwrap().content = "A recovered partial answer".into();
@@ -339,6 +370,9 @@ mod tests {
             think_out_loud: None,
             mode: RoutingMode::Auto,
             retry_message_id: Some(s.messages.last().unwrap().id),
+            chapter_id: None,
+            phase: None,
+            memory_scope: None,
         };
         assert_eq!(
             prepare(root.path(), Uuid::new_v4(), &retry)

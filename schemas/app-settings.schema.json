@@ -18,6 +18,9 @@
     },
     "syncEnabled": {
       "type": "boolean"
+    },
+    "schoolTheme": {
+      "default": null
     }
   },
   "additionalProperties": false,

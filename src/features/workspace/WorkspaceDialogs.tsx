@@ -11,6 +11,7 @@ import {
   type FolderSelection,
 } from "../../lib/contracts";
 import { api, errorMessage } from "../../lib/ipc";
+import { SchoolThemeCard } from "../themes/AppearancePanel";
 import { ProfileFields } from "../onboarding/ProfileFields";
 
 export function NewClassDialog({
@@ -177,6 +178,7 @@ export function NewClassDialog({
 
 export function ProfileDialog({
   profile,
+  onChanged,
   rootPath,
   busy,
   nativeError,
@@ -185,6 +187,7 @@ export function ProfileDialog({
   onReveal,
 }: {
   profile: Profile;
+  onChanged?: () => void | Promise<void>;
   rootPath: string | null;
   busy: boolean;
   nativeError: string;
@@ -212,7 +215,12 @@ export function ProfileDialog({
       </p>
       <form onSubmit={submit}>
         <fieldset disabled={busy}>
-          <ProfileFields value={input} onChange={setInput} />
+          <ProfileFields value={input} onChange={setInput} website={false} />
+          <SchoolThemeCard
+            url={input.schoolWebsiteUrl ?? ""}
+            onUrlChange={(url) => setInput({ ...input, schoolWebsiteUrl: url })}
+            onApplied={onChanged}
+          />
           <details className="preferences-details">
             <summary>Learning preferences</summary>
             <ProfileFields value={input} onChange={setInput} preferences />

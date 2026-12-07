@@ -7,6 +7,9 @@ import {
   ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
+import { PortabilityPanel, SyncPanel } from "./TransferPanels";
+import type { Bootstrap } from "../../lib/contracts";
+import { AppearancePanel } from "../themes/AppearancePanel";
 import { Modal } from "../../components/Modal";
 import { errorMessage, nativeAvailable } from "../../lib/ipc";
 import {
@@ -17,15 +20,22 @@ import {
 
 export function Settings({
   version,
+  data,
+  onChanged,
+  initialTab = "updates",
   onClose,
   onModels,
   onBusyChange,
 }: {
   version: string;
+  data?: Bootstrap;
+  onChanged?: () => void;
+  initialTab?: string;
   onClose: () => void;
   onModels: () => void;
   onBusyChange: (busy: boolean) => void;
 }) {
+  const [tab, setTab] = useState(initialTab);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<UpdateResult | null>(null);
@@ -75,108 +85,163 @@ export function Settings({
     ? Math.min(100, Math.floor((progress.downloaded / progress.total) * 100))
     : null;
   return (
-    <Modal title="Settings" onClose={onClose} busy={busy}>
-      <section className="app-settings-section">
-        <div className="settings-version">
-          <span className="section-kicker">COLLEGE COMPANION</span>
-          <strong>Version {version}</strong>
-          <span>macOS</span>
-        </div>
-        <div className="settings-update-card">
-          <div className="settings-update-heading">
-            <RefreshCw size={18} />
-            <div>
-              <h3>App updates</h3>
-              <p>Get the latest College Companion release from GitHub.</p>
-            </div>
-          </div>
-          <p>
-            The update replaces your previous app version and restarts
-            automatically. Your library, provider keys, and settings stay in
-            place.
-          </p>
-          <button
-            className="button secondary"
-            onClick={() => void check()}
-            disabled={busy || !nativeAvailable}
-          >
-            {busy && !progress ? (
-              <LoaderCircle className="spin" size={15} />
-            ) : (
-              <RefreshCw size={15} />
-            )}{" "}
-            Check update
-          </button>
-          {!nativeAvailable && (
-            <p className="muted">
-              Open the installed macOS app to check for updates.
-            </p>
-          )}
-          {result && !result.available && (
-            <div className="notice success" role="status">
-              You’re up to date. Version {result.currentVersion} is the latest
-              release.
-            </div>
-          )}
-          {result?.available && (
-            <div className="available-update">
-              <strong>Version {result.available.version} is available</strong>
-              <span>
-                {(result.available.bytes / 1024 / 1024).toFixed(1)} MB
-              </span>
-              {result.available.notes && (
-                <p className="release-notes">{result.available.notes}</p>
-              )}
-              <button
-                className="button primary"
-                disabled={busy}
-                onClick={() => void install()}
-              >
-                <Download size={15} /> Update & restart
-              </button>
-            </div>
-          )}
-          {busy && (
-            <div className="update-progress" role="status">
-              <LoaderCircle className="spin" size={15} />
-              <span>
-                {label}
-                {stage === "downloading" && percent !== null
-                  ? ` ${percent}%`
-                  : ""}
-              </span>
-              {stage === "downloading" && (
-                <progress
-                  max={100}
-                  value={percent ?? undefined}
-                  aria-label="Update download progress"
-                />
-              )}
-            </div>
-          )}
-          {error && (
-            <div className="notice error" role="alert">
-              {error}
-            </div>
-          )}
-          <small className="settings-security">
-            <ShieldCheck size={13} /> Signed updates · Private GitHub repository
-            · Checked only when you ask
-          </small>
-        </div>
+    <Modal title="Settings" onClose={onClose} busy={busy} wide>
+      <nav className="settings-tabs" aria-label="Settings sections">
         <button
-          className="settings-models-link"
+          aria-pressed={tab === "updates"}
           disabled={busy}
-          onClick={onModels}
+          onClick={() => setTab("updates")}
         >
-          <SlidersHorizontal size={16} />
-          <span>
-            Models & providers
-            <small>Connections and your four model roles</small>
-          </span>
-          <ExternalLink size={14} />
+          App updates
         </button>
-      </section>
+        <button
+          aria-pressed={tab === "portability"}
+          disabled={busy}
+          onClick={() => setTab("portability")}
+        >
+          Export & Import
+        </button>
+        <button
+          aria-pressed={tab === "sync"}
+          disabled={busy}
+          onClick={() => setTab("sync")}
+        >
+          Sync & Recovery
+        </button>
+        <button
+          aria-pressed={tab === "appearance"}
+          disabled={busy}
+          onClick={() => setTab("appearance")}
+        >
+          Appearance & Themes
+        </button>
+      </nav>
+      {tab === "portability" ? (
+        <PortabilityPanel
+          data={data}
+          onChanged={onChanged}
+          onBusy={(value) => {
+            setBusy(value);
+            onBusyChange(value);
+          }}
+        />
+      ) : tab === "sync" ? (
+        <SyncPanel
+          onChanged={onChanged}
+          onBusy={(value) => {
+            setBusy(value);
+            onBusyChange(value);
+          }}
+        />
+      ) : tab === "appearance" ? (
+        <AppearancePanel />
+      ) : (
+        <>
+          <section className="app-settings-section">
+            <div className="settings-version">
+              <span className="section-kicker">COLLEGE COMPANION</span>
+              <strong>Version {version}</strong>
+              <span>macOS</span>
+            </div>
+            <div className="settings-update-card">
+              <div className="settings-update-heading">
+                <RefreshCw size={18} />
+                <div>
+                  <h3>App updates</h3>
+                  <p>Get the latest College Companion release from GitHub.</p>
+                </div>
+              </div>
+              <p>
+                The update replaces your previous app version and restarts
+                automatically. Your library, provider keys, and settings stay in
+                place.
+              </p>
+              <button
+                className="button secondary"
+                onClick={() => void check()}
+                disabled={busy || !nativeAvailable}
+              >
+                {busy && !progress ? (
+                  <LoaderCircle className="spin" size={15} />
+                ) : (
+                  <RefreshCw size={15} />
+                )}{" "}
+                Check update
+              </button>
+              {!nativeAvailable && (
+                <p className="muted">
+                  Open the installed macOS app to check for updates.
+                </p>
+              )}
+              {result && !result.available && (
+                <div className="notice success" role="status">
+                  You’re up to date. Version {result.currentVersion} is the
+                  latest release.
+                </div>
+              )}
+              {result?.available && (
+                <div className="available-update">
+                  <strong>
+                    Version {result.available.version} is available
+                  </strong>
+                  <span>
+                    {(result.available.bytes / 1024 / 1024).toFixed(1)} MB
+                  </span>
+                  {result.available.notes && (
+                    <p className="release-notes">{result.available.notes}</p>
+                  )}
+                  <button
+                    className="button primary"
+                    disabled={busy}
+                    onClick={() => void install()}
+                  >
+                    <Download size={15} /> Update & restart
+                  </button>
+                </div>
+              )}
+              {busy && (
+                <div className="update-progress" role="status">
+                  <LoaderCircle className="spin" size={15} />
+                  <span>
+                    {label}
+                    {stage === "downloading" && percent !== null
+                      ? ` ${percent}%`
+                      : ""}
+                  </span>
+                  {stage === "downloading" && (
+                    <progress
+                      max={100}
+                      value={percent ?? undefined}
+                      aria-label="Update download progress"
+                    />
+                  )}
+                </div>
+              )}
+              {error && (
+                <div className="notice error" role="alert">
+                  {error}
+                </div>
+              )}
+              <small className="settings-security">
+                <ShieldCheck size={13} /> Signed updates · Private GitHub
+                repository · Checked only when you ask
+              </small>
+            </div>
+            <button
+              className="settings-models-link"
+              disabled={busy}
+              onClick={onModels}
+            >
+              <SlidersHorizontal size={16} />
+              <span>
+                Models & providers
+                <small>Connections and your four model roles</small>
+              </span>
+              <ExternalLink size={14} />
+            </button>
+          </section>
+        </>
+      )}
       <div className="modal-actions">
         <button className="button secondary" disabled={busy} onClick={onClose}>
           Done

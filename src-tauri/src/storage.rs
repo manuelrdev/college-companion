@@ -13,6 +13,16 @@ use uuid::Uuid;
 
 const MAX_RECORD_BYTES: u64 = 2 * 1024 * 1024;
 
+pub(crate) fn require_space(path: &Path, bytes: u64) -> Result<()> {
+    let parent = path.ancestors().find(|p| p.exists()).ok_or_else(|| {
+        AppError::new("drive_unavailable", "The destination drive is unavailable.")
+    })?;
+    if fs2::available_space(parent)? < bytes.saturating_add(16 * 1024 * 1024) {
+        return Err(AppError::new("disk_full","There is not enough free space for a safe copy. Free some space or choose another drive; existing learner files are preserved."));
+    }
+    Ok(())
+}
+
 pub fn validate_relative(value: &str) -> Result<()> {
     if value.is_empty()
         || value.contains(['\\', ':'])
@@ -52,19 +62,24 @@ pub fn read_json<T: DeserializeOwned>(path: &Path) -> Result<T> {
 }
 
 pub fn read_json_versions<T: DeserializeOwned>(path: &Path, versions: &[u64]) -> Result<T> {
+    read_json_limited(path, versions, MAX_RECORD_BYTES)
+}
+
+pub fn read_json_limited<T: DeserializeOwned>(
+    path: &Path,
+    versions: &[u64],
+    max: u64,
+) -> Result<T> {
     let metadata = fs::symlink_metadata(path)?;
-    if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() > MAX_RECORD_BYTES
-    {
+    if !metadata.is_file() || metadata.file_type().is_symlink() || metadata.len() > max {
         return Err(AppError::new(
             "invalid_record",
-            "The record must be a regular JSON file smaller than 2 MB.",
+            "The record must be a regular JSON file within its size limit.",
         ));
     }
     let mut bytes = Vec::new();
-    File::open(path)?
-        .take(MAX_RECORD_BYTES + 1)
-        .read_to_end(&mut bytes)?;
-    if bytes.len() as u64 > MAX_RECORD_BYTES {
+    File::open(path)?.take(max + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max {
         return Err(AppError::new("invalid_record", "This record is too large."));
     }
     // Report an unknown future schema before deserializing its potentially different shape.
@@ -170,6 +185,7 @@ pub(crate) mod tests {
             name: "Test Learner".into(),
             major_or_course: "Physics".into(),
             academic_level: AcademicLevel::Freshman,
+            school_website_url: None,
             learning_preferences: LearningPreferences {
                 explanation_style: ExplanationStyle::Balanced,
                 depth: Depth::Balanced,

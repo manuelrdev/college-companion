@@ -1,0 +1,124 @@
+import { ArrowRight, Check } from "lucide-react";
+import type { Phase } from "../../lib/study-contracts";
+import type { AiStatus, Spend } from "../../lib/ai";
+import { spendLabel } from "../../lib/ai";
+export function LearningStepper({
+  phase,
+  busy,
+  onChange,
+}: {
+  phase: Phase;
+  busy: boolean;
+  onChange: (p: Phase) => void;
+}) {
+  const phases = ["measure", "plan", "teach", "practice"] as const;
+  return (
+    <nav className="learning-stepper" aria-label="Learning phase">
+      {phases.map((value, i) => (
+        <button
+          key={value}
+          disabled={busy}
+          aria-current={phase === value ? "step" : undefined}
+          onClick={() => onChange(value)}
+        >
+          <span>{i + 1}</span>
+          {value[0].toUpperCase() + value.slice(1)}
+          {i < 3 && <ArrowRight size={13} />}
+        </button>
+      ))}
+    </nav>
+  );
+}
+export function StudyChips({
+  busy,
+  onChoose,
+}: {
+  busy: boolean;
+  onChoose: (text: string, phase: Phase, past?: boolean) => void;
+}) {
+  return (
+    <div className="study-chips">
+      {(
+        [
+          [
+            "Quiz my weak spots",
+            "Quiz me on weak spots supported by my answers in this conversation. If you do not have evidence yet, begin with a short diagnostic instead of assuming weaknesses.",
+            "measure",
+            false,
+          ],
+          [
+            "Explain with a diagram",
+            "Explain the topic I am studying using a clear Mermaid diagram, a small example, and one check question. Ask which topic if none is selected.",
+            "teach",
+            false,
+          ],
+          [
+            "Connect an older chapter",
+            "Connect the current topic to a prerequisite in the older chapter sources available to you. Cite those sources; ask which concept if you have insufficient context.",
+            "teach",
+            true,
+          ],
+          [
+            "Build a chapter study sheet",
+            "Build a concise study sheet from the available chapter material, with key ideas, equations, examples, and a short practice section. Cite the sources and state any gaps.",
+            "plan",
+            false,
+          ],
+        ] as const
+      ).map(([label, text, phase, past]) => (
+        <button
+          key={label}
+          disabled={busy}
+          onClick={() => onChoose(text, phase, past)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+export function PlanStatus({
+  status,
+  spend,
+  detail,
+}: {
+  status: AiStatus | null;
+  spend: Spend | null;
+  detail: string;
+}) {
+  const connection =
+    status?.connections.find((c) => c.authMethod === "chatgpt") ??
+    status?.connections.find((c) => c.authMethod === "copilot");
+  if (!connection)
+    return (
+      <span>
+        {spendLabel(spend)}
+        <small>{detail}</small>
+      </span>
+    );
+  return (
+    <div className="plan-status">
+      <span>
+        <Check size={12} />
+        {connection.authMethod === "chatgpt"
+          ? "ChatGPT"
+          : "GitHub Copilot"}{" "}
+        plan · active
+      </span>
+      <small>{detail}</small>
+      {spend && spend.operationCount > 0 && (
+        <details>
+          <summary>Usage history</summary>
+          <p>
+            {spendLabel(spend)} · {spend.inputTokens.toLocaleString()} input /{" "}
+            {spend.outputTokens.toLocaleString()} output tokens
+          </p>
+          <p>
+            Historical estimates are preserved. Separately billed API access
+            remains disabled.
+          </p>
+        </details>
+      )}
+    </div>
+  );
+}

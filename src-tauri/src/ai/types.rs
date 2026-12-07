@@ -309,7 +309,7 @@ pub struct ChatMessage {
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Session {
-    #[schemars(range(min = 1, max = 1))]
+    #[schemars(range(min = 1, max = 2))]
     pub schema_version: u32,
     pub id: Uuid,
     pub revision_id: Uuid,
@@ -321,10 +321,32 @@ pub struct Session {
     pub title: String,
     pub intent: Option<Tier>,
     pub messages: Vec<ChatMessage>,
+    #[serde(default)]
+    pub chapter_id: Option<Uuid>,
+    #[serde(default)]
+    pub phase: crate::study::records::Phase,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub citation_map: std::collections::BTreeMap<Uuid, Vec<crate::study::records::Citation>>,
 }
 impl Session {
     pub fn validate(&self) -> Result<()> {
-        validate_version(self.schema_version)?;
+        if ![1, 2].contains(&self.schema_version) {
+            return Err(AppError::new(
+                "unsupported_version",
+                "This session uses a newer format. Its files were preserved.",
+            ));
+        }
+        for citations in self.citation_map.values() {
+            if citations.len() > 12 {
+                return Err(AppError::new(
+                    "invalid_citation",
+                    "Too many source citations.",
+                ));
+            }
+            for citation in citations {
+                citation.validate()?;
+            }
+        }
         let mut ids = std::collections::HashSet::new();
         if self.messages.len() > 200
             || self.title.len() > 500
@@ -341,6 +363,9 @@ impl Session {
     }
 }
 impl crate::records::RevisionRecord for Session {
+    fn supported_versions() -> &'static [u64] {
+        &[1, 2]
+    }
     fn id(&self) -> Uuid {
         self.id
     }
@@ -370,7 +395,7 @@ pub enum RoutingMode {
     ForceCoding,
     Conceptual,
 }
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SendInput {
     pub class_id: Uuid,
@@ -381,6 +406,9 @@ pub struct SendInput {
     pub think_out_loud: Option<String>,
     pub mode: RoutingMode,
     pub retry_message_id: Option<Uuid>,
+    pub chapter_id: Option<Uuid>,
+    pub phase: Option<crate::study::records::Phase>,
+    pub memory_scope: Option<crate::index::SearchScope>,
 }
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -30,6 +30,7 @@ export const profileInputSchema = z.object({
     .max(120),
   academicLevel: z.enum(academicLevels),
   learningPreferences: preferencesSchema,
+  schoolWebsiteUrl: z.string().max(2048).nullable().optional(),
 });
 export type ProfileInput = z.infer<typeof profileInputSchema>;
 export const profileDraftSchema = profileInputSchema.extend({

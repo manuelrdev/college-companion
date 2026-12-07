@@ -52,11 +52,32 @@ pub struct ProfileInput {
     pub major_or_course: String,
     pub academic_level: AcademicLevel,
     pub learning_preferences: LearningPreferences,
+    #[serde(default)]
+    pub school_website_url: Option<String>,
 }
 
 impl ProfileInput {
     pub fn validate(&self) -> Result<()> {
         validate_text(&self.name, "Name", 80)?;
+        if let Some(url) = self
+            .school_website_url
+            .as_ref()
+            .filter(|u| !u.trim().is_empty())
+        {
+            let parsed = reqwest::Url::parse(url)
+                .map_err(|_| AppError::new("validation", "Use an HTTPS school website URL."))?;
+            if url.len() > 2048
+                || parsed.scheme() != "https"
+                || parsed.host_str().is_none()
+                || !parsed.username().is_empty()
+                || parsed.password().is_some()
+            {
+                return Err(AppError::new(
+                    "validation",
+                    "Use an HTTPS school website URL without credentials.",
+                ));
+            }
+        }
         validate_text(&self.major_or_course, "Major or course", 120)
     }
 }
@@ -100,7 +121,7 @@ impl Profile {
             major_or_course: input.major_or_course.trim().into(),
             academic_level: input.academic_level,
             learning_preferences: input.learning_preferences,
-            school_website_url: None,
+            school_website_url: input.school_website_url.filter(|u| !u.trim().is_empty()),
             active_theme_id: None,
         })
     }

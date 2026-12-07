@@ -7,7 +7,7 @@
       "type": "integer",
       "format": "uint32",
       "minimum": 1,
-      "maximum": 1
+      "maximum": 2
     },
     "id": {
       "type": "string",
@@ -57,6 +57,27 @@
       "type": "array",
       "items": {
         "$ref": "#/$defs/ChatMessage"
+      }
+    },
+    "chapterId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "default": null
+    },
+    "phase": {
+      "$ref": "#/$defs/Phase",
+      "default": "measure"
+    },
+    "citationMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Citation"
+        }
       }
     }
   },
@@ -278,6 +299,82 @@
         "cachedInputTokens",
         "cacheWriteTokens",
         "reasoningTokens"
+      ]
+    },
+    "Phase": {
+      "type": "string",
+      "enum": [
+        "measure",
+        "plan",
+        "teach",
+        "practice"
+      ]
+    },
+    "Citation": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "classId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sourceId": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "relativePath": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "sourceHash": {
+          "type": "string"
+        },
+        "page": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "startSeconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "endSeconds": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "excerpt": {
+          "type": "string"
+        },
+        "label": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "classId",
+        "relativePath",
+        "title",
+        "sourceHash",
+        "excerpt",
+        "label"
       ]
     }
   }

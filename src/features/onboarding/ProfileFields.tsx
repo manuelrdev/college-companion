@@ -8,10 +8,12 @@ export function ProfileFields({
   value,
   onChange,
   preferences = false,
+  website = true,
 }: {
   value: ProfileInput;
   onChange: (value: ProfileInput) => void;
   preferences?: boolean;
+  website?: boolean;
 }) {
   return (
     <div className="form-fields">
@@ -60,6 +62,20 @@ export function ProfileFields({
               ))}
             </select>
           </label>
+          {website && (
+            <label>
+              School website URL <span className="optional">optional</span>
+              <input
+                type="url"
+                value={value.schoolWebsiteUrl ?? ""}
+                maxLength={2048}
+                placeholder="https://www.university.edu"
+                onChange={(e) =>
+                  onChange({ ...value, schoolWebsiteUrl: e.target.value })
+                }
+              />
+            </label>
+          )}
         </>
       ) : (
         <>

@@ -115,6 +115,49 @@ pub struct VaultService {
 }
 
 impl VaultService {
+    pub fn local_context(&self) -> Result<crate::workspace::Context> {
+        Ok(crate::workspace::Context {
+            root: self.require_root()?,
+            device: self.settings.device_id,
+            support: self.support.clone(),
+            cache: self.cache.clone(),
+        })
+    }
+    pub fn class_members(&mut self) -> Result<Vec<ClassSummary>> {
+        Ok(self.bootstrap()?.classes)
+    }
+    pub fn scoped_classes(
+        &mut self,
+        scope: crate::index::SearchScope,
+        class_id: Option<Uuid>,
+    ) -> Result<Vec<(ClassSummary, PathBuf)>> {
+        let data = self.bootstrap()?;
+        if let Some(id) = class_id {
+            if !data.classes.iter().any(|c| c.id == id) {
+                return Err(AppError::new(
+                    "unknown_class",
+                    "Choose a class in this library.",
+                ));
+            }
+        }
+        let selected = data.active_semester_id;
+        data.classes
+            .into_iter()
+            .filter(|c| match scope {
+                crate::index::SearchScope::Class => Some(c.id) == class_id,
+                crate::index::SearchScope::Semester => {
+                    data.migration_required || c.semester_id == selected
+                }
+                crate::index::SearchScope::IncludePast => true,
+            })
+            .map(|c| Ok((c.clone(), self.class_path(c.id)?)))
+            .collect()
+    }
+    pub fn adopt_import(&mut self, root: PathBuf) -> Result<Bootstrap> {
+        self.adopt_root(root)?;
+        self.bootstrap()
+    }
+
     pub fn chat_context(&self, class_id: Uuid) -> Result<(PathBuf, Profile, ClassRecord, Uuid)> {
         let path = self.class_path(class_id)?;
         library::ensure_writable_class(&path)?;
@@ -191,6 +234,17 @@ impl VaultService {
         }
         if let Some(root) = &settings.root {
             library::write::register(root, &support)?;
+            if library::load(root)?.is_some() {
+                let context = crate::workspace::Context {
+                    root: root.clone(),
+                    device: settings.device_id,
+                    support: support.clone(),
+                    cache: cache.clone(),
+                };
+                if let Err(error) = crate::sync::engine::recover_pending(&context) {
+                    recovery_warning = Some(error.message);
+                }
+            }
         }
         Ok(Self {
             support,
@@ -465,8 +519,13 @@ impl VaultService {
                                 &location.path,
                                 "memory/propositions",
                                 "md",
+                            )? + count_files(
+                                &location.path,
+                                "memory/propositions",
+                                "json",
                             )?,
-                            chain_count: count_files(&location.path, "memory/chains", "md")?,
+                            chain_count: count_files(&location.path, "memory/chains", "md")?
+                                + count_files(&location.path, "memory/chains", "json")?,
                             session_count: count_files(&location.path, "sessions", "json")?,
                             index_ready,
                             semester_id: library_record
@@ -1080,9 +1139,12 @@ impl VaultService {
         let previous = self
             .read_profile(&root)?
             .ok_or_else(|| AppError::new("missing_profile", "The learner profile is missing."))?;
+        let website_provided = input.school_website_url.is_some();
         let mut next = Profile::new(input, self.settings.device_id)?;
         next.schema_version = previous.schema_version;
-        next.school_website_url = previous.school_website_url;
+        if !website_provided {
+            next.school_website_url = previous.school_website_url;
+        }
         next.active_theme_id = previous.active_theme_id;
         next.id = previous.id;
         next.created_at = previous.created_at;
@@ -1187,6 +1249,9 @@ mod tests {
                 title: "Saved truth tables session".into(),
                 intent: None,
                 messages: vec![],
+                chapter_id: None,
+                phase: Default::default(),
+                citation_map: Default::default(),
             };
             write_revision(
                 path,
@@ -1254,7 +1319,7 @@ mod tests {
         }
         let root = PathBuf::from(after.root_path.unwrap());
         let manifest: library::write::Manifest =
-            read_json(&root.join("sync/manifest.json")).unwrap();
+            crate::storage::read_json_versions(&root.join("sync/manifest.json"), &[1, 2]).unwrap();
         assert!(manifest.files.keys().all(|p| !p.contains("device.json")
             && !p.contains("search.sqlite")
             && !p.contains("external-math")));
@@ -1493,17 +1558,20 @@ mod tests {
             .unwrap()
             .to_string_lossy()
             .to_string();
-        let first: library::write::Manifest = read_json(&root.join("sync/manifest.json")).unwrap();
+        let first: library::write::Manifest =
+            crate::storage::read_json_versions(&root.join("sync/manifest.json"), &[1, 2]).unwrap();
         fs::write(&path, "Updated learner note").unwrap();
         service.bootstrap().unwrap();
-        let second: library::write::Manifest = read_json(&root.join("sync/manifest.json")).unwrap();
+        let second: library::write::Manifest =
+            crate::storage::read_json_versions(&root.join("sync/manifest.json"), &[1, 2]).unwrap();
         assert_eq!(
             second.files[&relative].parent_revision_ids,
             vec![first.files[&relative].revision_id]
         );
         fs::remove_file(&path).unwrap();
         service.bootstrap().unwrap();
-        let third: library::write::Manifest = read_json(&root.join("sync/manifest.json")).unwrap();
+        let third: library::write::Manifest =
+            crate::storage::read_json_versions(&root.join("sync/manifest.json"), &[1, 2]).unwrap();
         assert!(third.files[&relative].tombstone);
         let folder = PathBuf::from(&data.classes[1].display_path);
         fs::rename(&folder, folder.with_extension("temporarily-unavailable")).unwrap();

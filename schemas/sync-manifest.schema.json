@@ -7,7 +7,7 @@
       "type": "integer",
       "format": "uint32",
       "minimum": 1,
-      "maximum": 1
+      "maximum": 2
     },
     "libraryId": {
       "type": "string",
@@ -69,6 +69,15 @@
         },
         "tombstone": {
           "type": "boolean"
+        },
+        "clock": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          "default": {}
         }
       },
       "additionalProperties": false,

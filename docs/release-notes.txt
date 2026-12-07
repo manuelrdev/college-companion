@@ -1,9 +1,12 @@
-Semester organization and safe library migration.
+College Companion 0.6.0
 
-• Add a semester switcher, Self-Study workspace, and Past semesters screen.
-• Review and copy an existing library into a semester, preserving original classes, notes, sessions, IDs, and history. Choose a new library location when needed.
-• Archive semesters for read-only browsing, or explicitly reopen them for editing. Native chat commands respect archives.
-• Search local text notes and saved conversations with This class, This semester, and Include past semesters filters.
-• Keep portable preferences and relative library membership in the vault; device identity and credentials stay outside it.
-• Track vault changes with SHA-256 hashes, revision links, a recoverable local journal, and deletion tombstones. Network sync is not enabled in this release.
-• Existing subscription-only billing safeguards, model choices, credentials, manual updates, and learner data are preserved.
+The remaining macOS upgrade milestones arrive together:
+• Export classes, semesters, or the full library as a verified .ccbundle; inspect and merge, add independent copies, or open a full local library.
+• Optional secure LAN pairing and Bonjour/manual-address discovery, plus a suggested iCloud Drive catch-up bridge or shared-folder override. Local causal revisions, hashes, tombstones, conflict comparison, keep-both copies, and deletion recovery protect offline work.
+• Appearance & Themes: Dark, Light, System, eight presets, school website colors, and a live custom color builder with readable semantic colors.
+• Chapters, reviewed syllabus headings, notes, PDFs/OCR, PPTX, images, audio, and video extraction on this Mac. Sources retain page/time citations; speech requires on-device language support and never falls back to cloud transcription.
+• Consult memory searches local evidence and starts source-grounded chats. Save propositions and ordered reasoning chains in the interactive knowledge graph.
+• Interactive Measure → Plan → Teach → Practice, starter chips, math, truth tables, Mermaid, safe SVG, and highlighted code. Auto keeps programming material in the Coding role.
+• Searchable college-class and Self-Study Learning Guide.
+
+Existing plan-only billing restrictions remain enforced. Sync is opt-in; choose a bridge or pair a computer in Settings. The Windows app follows after macOS stability. This update replaces the installed app and restarts; learner files, Keychain credentials, model choices, and usage history stay in place.

@@ -193,6 +193,8 @@ pub struct AppSettings {
     pub appearance_mode: String,
     pub custom_themes: Vec<serde_json::Value>,
     pub sync_enabled: bool,
+    #[serde(default)]
+    pub school_theme: Option<serde_json::Value>,
 }
 impl Default for AppSettings {
     fn default() -> Self {
@@ -201,6 +203,7 @@ impl Default for AppSettings {
             appearance_mode: "dark".into(),
             custom_themes: vec![],
             sync_enabled: false,
+            school_theme: None,
         }
     }
 }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>NSSpeechRecognitionUsageDescription</key><string>Transcribe the recordings you import using on-device recognition. College Companion never falls back to cloud transcription.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Discover and sync your library with computers you pair on your local network.</string>
+<key>NSBonjourServices</key><array><string>_collegecompanion._tcp</string></array>
+</dict></plist>

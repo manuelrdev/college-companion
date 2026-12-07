@@ -1,3 +1,4 @@
+import { ExportButton } from "../settings/TransferPanels";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Archive,
@@ -437,6 +438,7 @@ export function SemesterArchive({
               {s.endDate ? " – " + s.endDate : ""}
             </p>
             <div className="semester-card-actions">
+              <ExportButton scope="semester" id={s.id} disabled={busy} />
               <button
                 className="button primary small"
                 disabled={busy}

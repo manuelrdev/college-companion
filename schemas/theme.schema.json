@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Theme",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "name": {
+      "type": "string"
+    },
+    "preferredMode": {
+      "type": "string"
+    },
+    "colors": {
+      "$ref": "#/$defs/ThemeColors"
+    },
+    "sourceUrl": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    },
+    "confidence": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "preferredMode",
+    "colors"
+  ],
+  "$defs": {
+    "ThemeColors": {
+      "type": "object",
+      "properties": {
+        "primary": {
+          "type": "string"
+        },
+        "secondary": {
+          "type": "string"
+        },
+        "canvas": {
+          "type": "string"
+        },
+        "surface": {
+          "type": "string"
+        },
+        "graphGlow": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "primary",
+        "secondary",
+        "canvas",
+        "surface",
+        "graphGlow"
+      ]
+    }
+  }
+}

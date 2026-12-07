@@ -1,6 +1,6 @@
 # Proposed architecture — macOS first
 
-Architecture baseline: December 5, 2026. The macOS foundation, provider hub, four-tier setup, text chats, routing, and usage ledger are implemented. Ingestion and graph sections remain the target design. See [AI delivery and validation](ai-chats.md) and [foundation validation](batch-1-validation.md).
+Current delivery: v0.6.0, December 7, 2026. The five macOS upgrade milestones are implemented; see [the combined upgrade](upgrade-0.6.md) for native commands, schemas, data/credential boundaries, sync design, ingestion limits, and validation. The proposed layout and historical design notes below remain useful background; current module names are in the linked delivery document.
 
 ## Core decisions
 
@@ -93,7 +93,7 @@ The platform module exposes vault picking, persisted access, and credential capa
 | iOS folder access | Tauri's standard dialog plugin currently does not support folder picking on iOS. | Later build a Swift document-picker plugin using security-scoped directory URLs/bookmarks and coordinated file access. Treat this as a separate native milestone. |
 | Windows iCloud | Availability and filesystem behavior differ from macOS. | Later validate pinned/offline files, path rules, atomic replacement, case collisions, and watcher behavior on Windows itself. No Windows support claim now. |
 | Sync conflicts | Plain files avoid a shared SQLite lock but do not resolve concurrent edits. | Immutable record IDs, revision parents, saved prior versions, local atomic writes, conflict preservation, tombstones, and reconciliation. iCloud provides transport, not distributed transactions. |
-| Subscription auth | Sign-in, model entitlement, API access, and billing are separate capabilities. | Start with documented API-key adapters. Enable each subscription Connect flow only after proving the supported integration, app eligibility, model selection, and usage reporting. |
+| Subscription auth | Sign-in, model entitlement, API access, and billing are separate capabilities. | Production permits existing plan allowances only; API-key and Google Cloud OAuth inference is blocked. Subscription Connect flows require a supported app identity and verified entitlement/quota. |
 | Coding classification | Words such as “class,” “function,” “trace,” and “optimize” have non-programming meanings. | Use bounded, contextual signals, a narrow Cheap tie-breaker, sticky thread intent with explicit pivots, and Force Coding. Test known false positives. |
 | Tier enforcement | A badge or frontend preference cannot ensure isolation. | Rust enforces task-to-tier permissions immediately before every outbound call, including retries, extraction, and background jobs. Never silently fail over across tiers. |
 | FFmpeg | Binary size, architecture, signing, cancellation, and build-dependent licensing require deliberate packaging. | Defer to ingestion. Select an audited build and codec set, record its provenance/build flags, package signed sidecars, and test cancellation/large files. |

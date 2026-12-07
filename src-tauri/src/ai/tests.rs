@@ -8,6 +8,49 @@ use std::{
 };
 
 #[tokio::test]
+async fn grounded_programming_material_uses_only_coding_and_saves_citations_and_phase() {
+    let fixture = Fixture::new();
+    let support = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let service = configured(support.path(), &fixture, Provider::Gemini).await;
+    let context = context(root.path());
+    let mut request = input(context.2.id, "Explain the attached exercise");
+    request.phase = Some(crate::study::records::Phase::Practice);
+    let citation=crate::study::records::Citation{id:Uuid::new_v4(),class_id:context.2.id,source_id:None,relative_path:"notes/exercise.md".into(),title:"Exercise".into(),source_hash:"a".repeat(64),page:Some(3),start_seconds:None,end_seconds:None,excerpt:"```python\ndef factorial(n):\n    return n * factorial(n - 1)\n```\nDebug this recursion.".into(),label:"S1".into()};
+    let answer = send_grounded(
+        service,
+        context,
+        request,
+        channel(Arc::new(Mutex::new(vec![]))),
+        vec![citation.clone()],
+    )
+    .await
+    .unwrap();
+    assert_eq!(answer.schema_version, 2);
+    assert_eq!(answer.phase, crate::study::records::Phase::Practice);
+    assert_eq!(
+        answer.citation_map[&answer.messages.last().unwrap().id][0].source_hash,
+        citation.source_hash
+    );
+    assert_eq!(
+        answer
+            .messages
+            .last()
+            .unwrap()
+            .attribution
+            .as_ref()
+            .unwrap()
+            .tier,
+        Tier::Coding
+    );
+    let generations = fixture.generations();
+    assert_eq!(generations.len(), 1);
+    assert!(serde_json::to_string(&generations[0])
+        .unwrap()
+        .contains("LOCAL SOURCES"));
+}
+
+#[tokio::test]
 async fn archived_class_refuses_a_stale_chat_context_before_generation() {
     use crate::{library::records::SemesterStatus, vault::VaultService};
     let env = tempfile::tempdir().unwrap();
@@ -374,6 +417,9 @@ fn input(class: Uuid, prompt: &str) -> SendInput {
         think_out_loud: None,
         mode: RoutingMode::Auto,
         retry_message_id: None,
+        chapter_id: None,
+        phase: None,
+        memory_scope: None,
     }
 }
 async fn configured(support: &Path, fixture: &Fixture, provider: Provider) -> SharedAi {

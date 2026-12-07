@@ -8,9 +8,9 @@ The planned app combines a Measure → Plan → Teach → Practice tutoring loop
 
 ## Current status
 
-**The macOS app now includes AI chats.** Connect OpenAI, Anthropic, or Google Gemini, assign the four model roles, and start a conversation inside a class. Replies stream with a tier/model badge, safe Markdown, Stop/Retry, saved session history, optional Think Out Loud, and device-local usage estimates. Google Gemini replaces Grok following the owner's updated request.
+**v0.6.0 completes the five macOS upgrade milestones.** Semester and Self-Study workspaces, read-only archives, and scoped search now work alongside portable class/semester/library bundles, optional paired LAN sync and an iCloud/folder catch-up bridge, school/custom themes, chapters and on-device material extraction, source-grounded Consult memory, editable propositions and reasoning chains, the interactive learning phases, rich technical rendering, and a searchable Learning Guide.
 
-The native Tauri v2 foundation includes onboarding, editable learner profiles, a class library, native folder pickers, and safe file storage. Rust owns provider requests, Keychain credentials, strict Coding routing, record validation, revision history, and local SQLite accounting/indexes. Attachments, ingestion, the interactive knowledge graph, and Consult Memory remain future work.
+Rust owns filesystem access, source provenance, conflict recovery, credentials, routing, and inference billing guards. Originals remain in the learner's vault; local SQLite indexes can be rebuilt. Sync starts off until the owner enables it. A detected iCloud Drive folder is the suggested bridge, with folder overrides for existing shared storage. See [the combined upgrade and its limits](docs/upgrade-0.6.md).
 
 This personal build uses **plan-only mode** at the owner's request. Start with **Models & providers → Connect ChatGPT** or **Connect GitHub Copilot**, then save Strong, Cheap, Vision, and Coding assignments. API-key and Google Cloud connections are blocked because they use separate billing. **Open Gemini** opens Google's own app for Google plan usage. See [authorization and billing policy](docs/provider-authorization.md), [AI chat validation](docs/ai-chats.md), and [development instructions](docs/development.md).
 
@@ -30,7 +30,7 @@ The chosen vault folder contains portable Markdown/JSON and course files. Creden
 
 ## Development approach
 
-Deliver small, reviewable macOS batches and validate them before expanding scope. Next come course ingestion, source-linked memory, and the interactive graph/tutoring loop. Windows work starts only after the macOS stability gate is met and the owner agrees it does everything required.
+The owner requested the remaining milestones in one combined release. The native and frontend suites cover billing restrictions, migration, portability, sync recovery, provenance, routing, and rendering. Windows work starts after the owner accepts macOS stability; Windows and iOS binaries are not part of this release.
 
 ## App updates
 
