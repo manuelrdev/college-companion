@@ -16,6 +16,7 @@ type Tokens = {
 };
 type ThemeContext = {
   state: Appearance | null;
+  tokens: Record<string, string> | null;
   refresh: () => Promise<void>;
   apply: (id: string, mode?: "dark" | "light" | "system") => Promise<void>;
   save: (theme: Theme) => Promise<void>;
@@ -32,6 +33,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     () => window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? true,
   );
   const refresh = useCallback(async () => {
+    ++previewRequest.current;
+    setDraft(null);
     if (nativeAvailable) setState(await featureApi.appearance());
   }, []);
   useEffect(() => {
@@ -41,20 +44,24 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     query.addEventListener("change", change);
     return () => query.removeEventListener("change", change);
   }, []);
+  const mode =
+    draft?.mode ??
+    (state?.mode === "system"
+      ? systemDark
+        ? "dark"
+        : "light"
+      : (state?.mode ?? "dark"));
+  const activeTokens = (draft ?? state)?.[mode] ?? null;
   useEffect(() => {
     if (!state) return;
-    const mode =
-      draft?.mode ??
-      (state.mode === "system" ? (systemDark ? "dark" : "light") : state.mode);
-    const tokens = draft ?? state;
-    for (const [key, value] of Object.entries(tokens[mode])) {
+    for (const [key, value] of Object.entries(activeTokens ?? {})) {
       if (key.startsWith("--"))
         document.documentElement.style.setProperty(key, value);
     }
     document.documentElement.style.colorScheme = mode;
     document.documentElement.dataset.mode = mode;
     document.documentElement.dataset.theme = state.activeId;
-  }, [state, draft, systemDark]);
+  }, [state, activeTokens, mode]);
   async function apply(id: string, mode = state?.mode ?? "dark") {
     ++previewRequest.current;
     setState(await featureApi.applyTheme(id, mode));
@@ -66,10 +73,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setDraft(null);
   }
   async function remove(id: string) {
+    ++previewRequest.current;
     setState(await featureApi.deleteTheme(id));
     setDraft(null);
   }
   async function school(theme: Theme) {
+    ++previewRequest.current;
     setState(await featureApi.applySchool(theme));
     setDraft(null);
   }
@@ -85,11 +94,23 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }
   return (
     <Context.Provider
-      value={{ state, refresh, apply, save, remove, school, preview }}
+      value={{
+        state,
+        tokens: activeTokens,
+        refresh,
+        apply,
+        save,
+        remove,
+        school,
+        preview,
+      }}
     >
       {children}
     </Context.Provider>
   );
+}
+export function useThemeTokens() {
+  return useContext(Context)?.tokens ?? null;
 }
 export function useAppearance() {
   const context = useContext(Context);

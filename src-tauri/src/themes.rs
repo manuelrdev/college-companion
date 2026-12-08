@@ -140,7 +140,11 @@ pub fn tokens(theme: &Theme, mode: &str) -> Result<BTreeMap<String, String>> {
         supplied_canvas
     } else {
         if dark {
-            mix(supplied_canvas, [0.025, 0.035, 0.055], 0.94)
+            if theme.id == "school" {
+                mix(rgb(&theme.colors.primary)?, [0.025; 3], 0.94)
+            } else {
+                mix(supplied_canvas, [0.025, 0.035, 0.055], 0.94)
+            }
         } else {
             mix(supplied_canvas, [1.; 3], 0.94)
         }

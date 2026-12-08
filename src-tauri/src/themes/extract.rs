@@ -290,11 +290,26 @@ pub async fn extract(value: String) -> Result<Theme> {
         }
     }
     candidates.dedup();
-    let primary = candidates.first().cloned().ok_or_else(|| {
-        failed(
+    school_theme(&candidates, url.to_string(), confidence)
+}
+fn school_theme(candidates: &[String], url: String, confidence: &str) -> Result<Theme> {
+    // A white browser toolbar is a surface, not the school's primary brand color.
+    let primary = candidates
+        .iter()
+        .find(|color| {
+            super::rgb(color).is_ok_and(|rgb| {
+                let min = rgb.iter().copied().fold(f64::INFINITY, f64::min);
+                let max = rgb.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                max - min >= 0.15
+            })
+        })
+        .or_else(|| candidates.first())
+        .cloned()
+        .ok_or_else(|| {
+            failed(
             "No reliable school colors were found. Choose primary and secondary swatches manually.",
         )
-    })?;
+        })?;
     let p = super::rgb(&primary)?;
     let secondary = candidates
         .iter()
@@ -308,15 +323,15 @@ pub async fn extract(value: String) -> Result<Theme> {
     Ok(Theme {
         id: "school".into(),
         name: "School colors".into(),
-        preferred_mode: "dark".into(),
+        preferred_mode: "light".into(),
         colors: ThemeColors {
             primary: primary.clone(),
             secondary,
-            canvas: "#101319".into(),
-            surface: "#181c25".into(),
+            canvas: "#ffffff".into(),
+            surface: super::hex(super::mix(p, [1.; 3], 0.98)),
             graph_glow: primary,
         },
-        source_url: Some(url.to_string()),
+        source_url: Some(url),
         confidence: Some(confidence.into()),
     })
 }
@@ -336,19 +351,48 @@ pub fn apply(context: &crate::workspace::Context, theme: Theme) -> Result<super:
         &[1, 2],
     )?;
     let expected = profile.revision_id;
-    profile.school_website_url = theme.source_url;
+    profile.school_website_url = theme.source_url.clone();
     profile.revision_id = uuid::Uuid::new_v4();
     profile.parent_revision_ids = vec![expected];
     profile.schema_version = 2;
     profile.updated_at = chrono::Utc::now();
     profile.writer_device_id = context.device;
     crate::storage::write_revision(&context.root, "profile.json", &profile, Some(expected))?;
-    super::apply(context, "school", &settings.appearance_mode)
+    super::apply(context, "school", &theme.preferred_mode)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn school_palette_uses_white_surfaces_and_chromatic_brand_color() {
+        let theme = school_theme(
+            &["#ffffff".into(), "#c20000".into(), "#c1c3ce".into()],
+            "https://www.example.edu/".into(),
+            "high",
+        )
+        .unwrap();
+        assert_eq!(theme.preferred_mode, "light");
+        assert_eq!(theme.colors.primary, "#c20000");
+        assert_eq!(theme.colors.canvas, "#ffffff");
+        let light = super::super::tokens(&theme, "light").unwrap();
+        for background in [
+            "--bg-canvas",
+            "--bg-sidebar",
+            "--bg-surface",
+            "--bg-elevated",
+        ] {
+            assert!(super::super::luminance(super::super::rgb(&light[background]).unwrap()) > 0.8);
+            assert!(
+                super::super::contrast(&light["--text-primary"], &light[background]).unwrap()
+                    >= 4.5
+            );
+            assert!(
+                super::super::contrast(&light["--accent-primary"], &light[background]).unwrap()
+                    >= 4.5
+            );
+        }
+    }
     #[test]
     fn rejects_private_and_mapped_addresses_and_parses_brand_styles() {
         for ip in [

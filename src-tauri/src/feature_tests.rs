@@ -159,6 +159,44 @@ fn bpath(root: &Path, relative: &str) -> PathBuf {
     crate::storage::safe_join(root, relative).unwrap()
 }
 #[test]
+fn applying_school_theme_replaces_a_dark_base_and_persists_all_surfaces() {
+    let a = Fixture::new();
+    crate::themes::apply(&a.context, "midnight-indigo", "dark").unwrap();
+    let before = fs::read(a.root.join("class.json")).unwrap();
+    let theme = crate::themes::Theme {
+        id: "school".into(),
+        name: "School colors".into(),
+        preferred_mode: "light".into(),
+        colors: crate::themes::ThemeColors {
+            primary: "#c20000".into(),
+            secondary: "#ffffff".into(),
+            canvas: "#ffffff".into(),
+            surface: "#fffafa".into(),
+            graph_glow: "#c20000".into(),
+        },
+        source_url: Some("https://www.example.edu/".into()),
+        confidence: Some("high".into()),
+    };
+    let result = crate::themes::extract::apply(&a.context, theme).unwrap();
+    assert_eq!(result.mode, "light");
+    assert_eq!(result.active_id, "school");
+    let reopened = crate::themes::status(&a.context).unwrap();
+    assert_eq!(reopened.mode, "light");
+    for key in [
+        "--bg-canvas",
+        "--bg-sidebar",
+        "--bg-surface",
+        "--bg-elevated",
+    ] {
+        assert_eq!(reopened.light[key], result.light[key]);
+        assert!(crate::themes::contrast("#000000", &result.light[key]).unwrap() > 17.);
+    }
+    assert_eq!(fs::read(a.root.join("class.json")).unwrap(), before);
+    let dark = crate::themes::apply(&a.context, "school", "dark").unwrap();
+    assert_eq!(dark.mode, "dark");
+    assert!(crate::themes::contrast("#ffffff", &dark.dark["--bg-canvas"]).unwrap() > 15.);
+}
+#[test]
 fn offline_concurrent_edits_preserve_both_and_resolve_to_a_shared_descendant() {
     let mut a = Fixture::new();
     a.write("notes/source.md", "base");

@@ -34,6 +34,8 @@ Windows-format checks include reserved names, Unicode/case collisions and offlin
 
 ## Themes
 
+The 0.6.1 correction makes applying school colors select a complete light palette: white canvas and brand-tinted surfaces throughout the app. It no longer retains the previous dark mode. The custom builder starts from the current palette and changes base when a light canvas is chosen; Dark/System remain explicit choices. Graph illustrations and Mermaid rendering use the active semantic palette, including after a theme change.
+
 Settings → Appearance & Themes includes Dark/Light/System and all eight requested presets, custom named palettes, reset/delete and live preview. The profile includes School website URL and Apply school colors. Rust follows bounded public HTTPS redirects with resolved-address validation/pinning, excludes private/local/embedded-credential URLs, and checks metadata, web manifest, brand CSS and a bounded favicon fallback. Blocked or weak sites offer manual swatches.
 
 Semantic canvas/sidebar/surface/elevated, text/muted, border/control, primary/secondary/soft accent, focus, graph-glow and status tokens replace legacy hard-coded surface/text colors. Linear-sRGB contrast normalization covers both modes, including extreme custom swatches, with AA text and control contrast. Theme choices are portable; preview requests are sequenced and remain temporary until saved/applied.

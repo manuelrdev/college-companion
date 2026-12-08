@@ -9,6 +9,7 @@ import "katex/dist/katex.min.css";
 import { aiApi } from "../../lib/ai";
 import { errorMessage } from "../../lib/ipc";
 import type { Citation } from "../../lib/study-contracts";
+import { useThemeTokens } from "../themes/ThemeProvider";
 
 export function safeSvg(value: string) {
   if (value.length > 250000) return "";
@@ -51,6 +52,7 @@ export function safeSvg(value: string) {
   return new XMLSerializer().serializeToString(document.documentElement);
 }
 function Diagram({ source, svg = false }: { source: string; svg?: boolean }) {
+  const tokens = useThemeTokens();
   const rawId = useId();
   const id = "diagram" + rawId.replace(/[^a-z0-9]/gi, "");
   const [html, setHtml] = useState("");
@@ -81,10 +83,16 @@ function Diagram({ source, svg = false }: { source: string; svg?: boolean }) {
           flowchart: { htmlLabels: false },
           theme: "base",
           themeVariables: {
-            primaryColor: "#b4a1dc",
-            primaryTextColor: "#16131d",
-            lineColor: "#84988f",
-            background: "transparent",
+            primaryColor: tokens?.["--accent-soft"] ?? "#181c25",
+            primaryTextColor: tokens?.["--text-primary"] ?? "#e8e7eb",
+            primaryBorderColor: tokens?.["--accent-primary"] ?? "#b4a1dc",
+            secondaryColor: tokens?.["--bg-surface"] ?? "#181c25",
+            secondaryTextColor: tokens?.["--text-primary"] ?? "#e8e7eb",
+            tertiaryColor: tokens?.["--bg-elevated"] ?? "#20232c",
+            tertiaryTextColor: tokens?.["--text-primary"] ?? "#e8e7eb",
+            lineColor: tokens?.["--accent-primary"] ?? "#b4a1dc",
+            textColor: tokens?.["--text-primary"] ?? "#e8e7eb",
+            background: tokens?.["--bg-canvas"] ?? "#101319",
           },
           secure: [
             "secure",
@@ -110,7 +118,7 @@ function Diagram({ source, svg = false }: { source: string; svg?: boolean }) {
     return () => {
       alive = false;
     };
-  }, [source, svg, id]);
+  }, [source, svg, id, tokens]);
   return failed ? (
     <pre className="diagram-fallback">
       <code>{source}</code>

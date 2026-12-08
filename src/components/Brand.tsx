@@ -21,8 +21,8 @@ export function Constellation({ large = false }: { large?: boolean }) {
     >
       <defs>
         <radialGradient id={large ? "halo-large" : "halo"}>
-          <stop stopColor="#b9a8ed" stopOpacity=".14" />
-          <stop offset="1" stopColor="#b9a8ed" stopOpacity="0" />
+          <stop stopColor="var(--accent-primary)" stopOpacity=".14" />
+          <stop offset="1" stopColor="var(--accent-primary)" stopOpacity="0" />
         </radialGradient>
       </defs>
       <circle
@@ -31,23 +31,35 @@ export function Constellation({ large = false }: { large?: boolean }) {
         r="100"
         fill={`url(#${large ? "halo-large" : "halo"})`}
       />
-      <g stroke="#77718c" strokeOpacity=".48" strokeWidth="1">
+      <g stroke="var(--text-muted)" strokeOpacity=".48" strokeWidth="1">
         <path d="M39 117L80 63L133 88L184 48L201 128L150 159L94 147L80 63M39 117L94 147L133 88L150 159M133 88L201 128M184 48L133 88" />
       </g>
-      <g fill="#c0acee">
+      <g fill="var(--accent-primary)">
         <circle cx="80" cy="63" r="4" />
         <circle cx="133" cy="88" r="6" />
         <circle cx="94" cy="147" r="3.5" />
       </g>
-      <g fill="#dfc18a">
+      <g fill="var(--accent-secondary)">
         <circle cx="39" cy="117" r="3" />
         <circle cx="184" cy="48" r="3.5" />
         <circle cx="150" cy="159" r="4.5" />
       </g>
-      <circle cx="201" cy="128" r="3.5" fill="#9ab6ac" />
-      <circle cx="133" cy="88" r="12" stroke="#c0acee" strokeOpacity=".18" />
-      <circle cx="150" cy="159" r="9" stroke="#dfc18a" strokeOpacity=".12" />
-      <g fill="#757481" opacity=".45">
+      <circle cx="201" cy="128" r="3.5" fill="var(--accent-secondary)" />
+      <circle
+        cx="133"
+        cy="88"
+        r="12"
+        stroke="var(--accent-primary)"
+        strokeOpacity=".18"
+      />
+      <circle
+        cx="150"
+        cy="159"
+        r="9"
+        stroke="var(--accent-secondary)"
+        strokeOpacity=".12"
+      />
+      <g fill="var(--text-muted)" opacity=".45">
         <circle cx="32" cy="54" r="1" />
         <circle cx="109" cy="28" r="1.3" />
         <circle cx="217" cy="79" r="1" />
