@@ -1,10 +1,8 @@
-College Companion 0.6.2
+College Companion 0.6.3
 
-School themes now use the reference layout:
-• A solid school-color sidebar, white workspace and cards, and a separate secondary color for primary buttons and selected navigation. Pitt State uses its published crimson and gold instead of the website framework's gray secondary color.
-• Sidebar text, icons, avatars, active navigation, and count badges have their own readable foreground colors. The semester picker stays a separate readable card.
-• The sidebar includes a matching College Companion line mark on a white tile. Class cards use secondary-color icons, and search retains a clear input border.
-• Sidebar background and Buttons / selected navigation now have independent color controls in the custom builder. Changing an action color does not repaint the workspace.
-• Existing custom themes remain saved. Older theme records without the new optional color roles continue to load and export/import normally.
+Classes can now be deleted:
+• Hover a class card in the Class library and choose the trash icon, then confirm. The class, its sessions, and its ideas are removed from your library.
+• Nothing is erased outright. The class folder is moved to .history/deleted-classes inside your library folder, so it can be recovered from Finder if you change your mind.
+• Classes in archived (past) semesters stay read-only and cannot be deleted until the semester is reopened.
 
 This signed update replaces the installed app and restarts. Learner files, Keychain credentials, model choices, history, and existing plan-only billing protections are preserved.

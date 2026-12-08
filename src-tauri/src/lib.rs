@@ -482,6 +482,10 @@ async fn create_class(
     .await
 }
 #[tauri::command]
+async fn delete_class(id: Uuid, state: State<'_, AppState>) -> Result<Bootstrap> {
+    with_service(&state, move |service| service.delete_class(id)).await
+}
+#[tauri::command]
 async fn choose_class_parent(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -643,6 +647,7 @@ pub fn run() {
             finish_onboarding,
             open_library,
             create_class,
+            delete_class,
             choose_class_parent,
             open_class_folder,
             select_class,

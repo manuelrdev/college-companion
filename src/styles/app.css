@@ -1080,6 +1080,47 @@ textarea::placeholder {
   flex-direction: column;
   overflow: hidden;
 }
+.class-card-shell {
+  position: relative;
+  display: flex;
+}
+.class-card-shell > .class-card {
+  flex: 1;
+  min-width: 0;
+}
+.class-card-delete {
+  position: absolute;
+  top: 16px;
+  right: 46px;
+  color: var(--text-muted);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.class-card-shell:hover .class-card-delete,
+.class-card-delete:focus-visible {
+  opacity: 1;
+}
+.class-card-delete:hover:not(:disabled) {
+  color: var(--status-error);
+  background: color-mix(in srgb, var(--status-error) 8%, transparent);
+}
+.button.danger {
+  background: var(--status-error);
+  color: #fff;
+  border-color: color-mix(in srgb, var(--status-error) 60%, transparent);
+}
+.button.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-error) 88%, #000);
+}
+.modal-copy {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text-muted);
+  margin: 0 0 20px;
+}
+.modal-copy strong {
+  color: var(--text-primary);
+}
 .class-card:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--accent) 30%, transparent);
   background-color: var(--bg-surface);

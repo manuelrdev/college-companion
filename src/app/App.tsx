@@ -21,6 +21,7 @@ import {
   Settings2,
   Settings as SettingsIcon,
   ShieldCheck,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -29,6 +30,7 @@ import {
 } from "../features/settings/TransferPanels";
 import { transferApi } from "../lib/transfer";
 import { Brand } from "../components/Brand";
+import { Modal } from "../components/Modal";
 import { Onboarding } from "../features/onboarding/Onboarding";
 import {
   NewClassDialog,
@@ -71,7 +73,7 @@ const preview: Bootstrap = {
   classes: [],
   activeClassId: null,
   warnings: [],
-  appVersion: "0.6.2",
+  appVersion: "0.6.3",
   libraryId: null,
   semesters: [],
   activeSemesterId: null,
@@ -126,6 +128,7 @@ export default function App() {
     | null
   >(null);
   const [query, setQuery] = useState("");
+  const [deleting, setDeleting] = useState<ClassSummary | null>(null);
   const refresh = useCallback(async () => {
     try {
       setData(await api.bootstrap());
@@ -661,6 +664,11 @@ export default function App() {
                       item={item}
                       busy={busy}
                       onOpen={() => void selectClass(item.id)}
+                      onDelete={
+                        readOnly || data.migrationRequired
+                          ? undefined
+                          : () => setDeleting(item)
+                      }
                     />
                   ))}
                   <button
@@ -884,6 +892,19 @@ export default function App() {
           }}
         />
       )}
+      {deleting && (
+        <DeleteClassDialog
+          item={deleting}
+          busy={busy}
+          onClose={() => setDeleting(null)}
+          onConfirm={async () => {
+            if (await run(() => api.deleteClass(deleting.id))) {
+              setDeleting(null);
+              setView("library");
+            }
+          }}
+        />
+      )}
       {dialog === "class" && (
         <NewClassDialog
           busy={busy}
@@ -942,38 +963,94 @@ export default function App() {
 function ClassCard({
   item,
   onOpen,
+  onDelete,
   busy,
 }: {
   item: ClassSummary;
   onOpen: () => void;
+  onDelete?: () => void;
   busy: boolean;
 }) {
   return (
-    <button
-      className={`class-card ${item.accent}`}
-      onClick={onOpen}
-      disabled={busy}
-    >
-      <div className="class-card-top">
-        <span className="class-card-icon">
-          <BookOpen size={22} strokeWidth={1.5} />
-        </span>
-        <ArrowRight size={17} />
-      </div>
-      <span className="class-code">{item.courseCode || "SELF-STUDY"}</span>
-      <h2>{item.title}</h2>
-      <p>
-        {item.description ||
-          "A space for questions, ideas, and new connections."}
+    <div className="class-card-shell">
+      <button
+        className={`class-card ${item.accent}`}
+        onClick={onOpen}
+        disabled={busy}
+      >
+        <div className="class-card-top">
+          <span className="class-card-icon">
+            <BookOpen size={22} strokeWidth={1.5} />
+          </span>
+          <ArrowRight size={17} />
+        </div>
+        <span className="class-code">{item.courseCode || "SELF-STUDY"}</span>
+        <h2>{item.title}</h2>
+        <p>
+          {item.description ||
+            "A space for questions, ideas, and new connections."}
+        </p>
+        <div className="class-card-footer">
+          <span>
+            <Network size={13} />
+            {item.propositionCount} ideas
+          </span>
+          <span>{item.sessionCount} sessions</span>
+        </div>
+      </button>
+      {onDelete && (
+        <button
+          className="icon-button class-card-delete"
+          onClick={onDelete}
+          disabled={busy}
+          aria-label={`Delete ${item.title}`}
+          title="Delete class"
+        >
+          <Trash2 size={15} />
+        </button>
+      )}
+    </div>
+  );
+}
+function DeleteClassDialog({
+  item,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  item: ClassSummary;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: () => Promise<void>;
+}) {
+  return (
+    <Modal title="Delete this class?" onClose={onClose} busy={busy}>
+      <p className="modal-copy">
+        <strong>{item.title}</strong> will be removed from your library, along
+        with its {item.sessionCount} sessions and {item.propositionCount} ideas.
+        Its folder is moved to <code>.history/deleted-classes</code> inside your
+        library, so it can still be recovered from Finder.
       </p>
-      <div className="class-card-footer">
-        <span>
-          <Network size={13} />
-          {item.propositionCount} ideas
-        </span>
-        <span>{item.sessionCount} sessions</span>
+      <div className="modal-actions">
+        <button
+          type="button"
+          className="button ghost"
+          onClick={onClose}
+          disabled={busy}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="button danger"
+          onClick={() => void onConfirm()}
+          disabled={busy}
+        >
+          <Trash2 size={15} />
+          {busy ? "Deleting…" : "Delete class"}
+        </button>
       </div>
-    </button>
+    </Modal>
   );
 }
 function ErrorToast({

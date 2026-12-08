@@ -64,6 +64,8 @@ export const api = {
     bootstrapSchema.parse(
       await invoke("create_class", { input, parentHandle }),
     ),
+  deleteClass: async (id: string) =>
+    bootstrapSchema.parse(await invoke("delete_class", { id })),
   chooseClassParent: async () =>
     folderSelectionSchema.nullable().parse(await invoke("choose_class_parent")),
   openClass: async () =>

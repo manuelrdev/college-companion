@@ -991,6 +991,62 @@ impl VaultService {
         self.bootstrap()
     }
 
+    /// Removes a class from the library. Its folder is moved, not erased, into
+    /// `.history/deleted-classes/` inside the library so it can be recovered by hand.
+    pub fn delete_class(&mut self, id: Uuid) -> Result<Bootstrap> {
+        let root = self.require_root()?;
+        let mut library = library::load(&root)?.ok_or_else(|| {
+            AppError::new(
+                "migration_required",
+                "Organize the library before deleting classes.",
+            )
+        })?;
+        let device = self.settings.device_id;
+        let index = library
+            .classes
+            .iter()
+            .position(|c| c.id == id)
+            .ok_or_else(|| {
+                AppError::new("unknown_class", "This class is no longer in the library.")
+            })?;
+        let relative = library.classes[index].path.clone();
+        let source = safe_join(&root, &relative)?;
+        if let Some(semester) = library.classes[index].semester_id {
+            if library::semesters(&root, &library)?
+                .iter()
+                .any(|(_, s)| s.id == semester && s.status == SemesterStatus::Archived)
+            {
+                return Err(library::archived());
+            }
+        }
+        let folder = relative.rsplit('/').next().unwrap_or("class").to_string();
+        let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%S%.3fZ");
+        fs::create_dir_all(safe_join(&root, ".history/deleted-classes")?)?;
+        let destination = safe_join(
+            &root,
+            &format!(".history/deleted-classes/{stamp}--{folder}"),
+        )?;
+        let moved = source.try_exists()?;
+        if moved {
+            fs::rename(&source, &destination)?;
+        }
+        // write_revision takes the library write lock and reconciles the sync manifest.
+        let expected = library.next(device);
+        library.classes.remove(index);
+        if let Err(error) = write_revision(&root, "library.json", &library, Some(expected)) {
+            if moved {
+                let _ = fs::rename(&destination, &source);
+            }
+            return Err(error);
+        }
+        self.settings.classes.retain(|c| c.id != id);
+        if self.settings.active_class_id == Some(id) {
+            self.settings.active_class_id = None;
+        }
+        self.save_settings()?;
+        self.bootstrap()
+    }
+
     pub fn open_class(&mut self, path: &Path) -> Result<Bootstrap> {
         let root = self.require_root()?;
         let path = fs::canonicalize(path)?;
@@ -1578,6 +1634,50 @@ mod tests {
         let bytes = fs::read(root.join("sync/manifest.json")).unwrap();
         assert!(!service.bootstrap().unwrap().warnings.is_empty());
         assert_eq!(bytes, fs::read(root.join("sync/manifest.json")).unwrap());
+    }
+
+    #[test]
+    fn deleting_a_class_moves_it_to_history_and_respects_archived_semesters() {
+        let (_env, mut service, _) = legacy();
+        let plan = service
+            .migration_preview(
+                SemesterInput {
+                    label: "Term".into(),
+                    start_date: None,
+                    end_date: None,
+                },
+                false,
+                None,
+            )
+            .unwrap();
+        let data = service.migrate(plan.token).unwrap();
+        let root = PathBuf::from(data.root_path.clone().unwrap());
+        let doomed = data.classes[0].clone();
+        let kept = data.classes[1].id;
+        service.select_class(doomed.id).unwrap();
+        let after = service.delete_class(doomed.id).unwrap();
+        assert!(after.classes.iter().all(|c| c.id != doomed.id));
+        assert!(after.classes.iter().any(|c| c.id == kept));
+        assert_ne!(after.active_class_id, Some(doomed.id));
+        assert!(!PathBuf::from(&doomed.display_path).exists());
+        let preserved: Vec<_> = fs::read_dir(root.join(".history/deleted-classes"))
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        assert_eq!(preserved.len(), 1);
+        assert!(preserved[0].join("class.json").exists());
+        assert_eq!(
+            service.delete_class(doomed.id).unwrap_err().code,
+            "unknown_class"
+        );
+        let semester = after.semesters[0].record.clone();
+        service
+            .semester_set_status(semester.id, SemesterStatus::Archived, semester.revision_id)
+            .unwrap();
+        assert_eq!(
+            service.delete_class(kept).unwrap_err().code,
+            "archived_semester"
+        );
     }
 
     #[test]
