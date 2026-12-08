@@ -17,6 +17,10 @@ pub struct ThemeColors {
     pub canvas: String,
     pub surface: String,
     pub graph_glow: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidebar: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -124,6 +128,12 @@ impl Theme {
         ] {
             rgb(color)?;
         }
+        for color in [&self.colors.sidebar, &self.colors.action]
+            .into_iter()
+            .flatten()
+        {
+            rgb(color)?;
+        }
         if !["dark", "light"].contains(&self.preferred_mode.as_str()) {
             return Err(invalid("Choose a dark or light base."));
         }
@@ -165,15 +175,15 @@ pub fn tokens(theme: &Theme, mode: &str) -> Result<BTreeMap<String, String>> {
     };
     let canvas = normalize(canvas);
     let surface = normalize(surface);
-    let sidebar = mix(canvas, surface, 0.5);
+    let content_sidebar = mix(canvas, surface, 0.5);
     let elevated = mix(surface, if dark { [1.; 3] } else { [0.; 3] }, 0.045);
     let primary = readable(
         rgb(&theme.colors.primary)?,
-        &[canvas, surface, sidebar, elevated],
+        &[canvas, surface, content_sidebar, elevated],
         6.,
     );
     let soft = mix(primary, canvas, 0.94);
-    let backgrounds = [canvas, surface, sidebar, elevated, soft];
+    let backgrounds = [canvas, surface, content_sidebar, elevated, soft];
     let raw_text = if dark {
         [0.93, 0.93, 0.95]
     } else {
@@ -191,43 +201,138 @@ pub fn tokens(theme: &Theme, mode: &str) -> Result<BTreeMap<String, String>> {
         white
     };
     let border = readable(mix(text, canvas, 0.75), &backgrounds, 3.);
-    Ok([
-        ("--bg-canvas", hex(canvas)),
-        ("--bg-sidebar", hex(sidebar)),
-        ("--bg-surface", hex(surface)),
-        ("--bg-elevated", hex(elevated)),
-        ("--border-subtle", hex(mix(text, canvas, 0.86))),
-        ("--border-control", hex(border)),
-        ("--text-primary", hex(text)),
-        ("--text-muted", hex(muted)),
-        ("--accent-primary", hex(primary)),
-        ("--accent-secondary", hex(secondary)),
-        ("--accent-soft", hex(soft)),
+    let sidebar = theme
+        .colors
+        .sidebar
+        .as_deref()
+        .map(rgb)
+        .transpose()?
+        .unwrap_or(content_sidebar);
+    let action = theme
+        .colors
+        .action
+        .as_deref()
+        .map(rgb)
+        .transpose()?
+        .unwrap_or(primary);
+    let on_color = |color: Rgb| {
+        if luminance(color) > 0.179 {
+            black
+        } else {
+            white
+        }
+    };
+    let sidebar_text = on_color(sidebar);
+    let mut sidebar_hover = mix(sidebar, sidebar_text, 0.06);
+    if contrast(&hex(sidebar_text), &hex(sidebar_hover))? < 4.6 {
+        sidebar_hover = mix(
+            sidebar,
+            if sidebar_text == white { black } else { white },
+            0.06,
+        );
+    }
+    let sidebar_muted = readable(
+        mix(sidebar_text, sidebar, 0.12),
+        &[sidebar, sidebar_hover],
+        4.5,
+    );
+    let on_action = on_color(action);
+    let action_ink = readable(action, &backgrounds, 4.5);
+    let branded = theme.colors.sidebar.is_some();
+    let selected = if branded { action } else { soft };
+    let selected_text = if branded { on_action } else { primary };
+    let count_bg = mix(selected, selected_text, 0.72);
+    let mut result: BTreeMap<String, String> = [
+        ("--content-text", hex(text)),
+        ("--content-muted", hex(muted)),
+        ("--content-accent", hex(primary)),
         (
-            "--graph-glow",
-            format!(
-                "color-mix(in srgb, {} 14%, transparent)",
-                hex(rgb(&theme.colors.graph_glow)?)
-            ),
-        ),
-        ("--text-on-accent", hex(on_accent)),
-        ("--focus-ring", hex(primary)),
-        (
-            "--status-success",
-            hex(readable([0.2, 0.66, 0.4], &backgrounds, 4.5)),
+            "--sidebar-text",
+            hex(if branded { sidebar_text } else { text }),
         ),
         (
-            "--status-warning",
-            hex(readable([0.8, 0.58, 0.17], &backgrounds, 4.5)),
+            "--sidebar-muted",
+            hex(if branded { sidebar_muted } else { muted }),
+        ),
+        ("--sidebar-border", hex(mix(sidebar, sidebar_text, 0.24))),
+        (
+            "--sidebar-hover",
+            hex(if branded { sidebar_hover } else { soft }),
+        ),
+        ("--sidebar-selected", hex(selected)),
+        ("--sidebar-selected-text", hex(selected_text)),
+        (
+            "--sidebar-selected-border",
+            hex(readable(selected, &[sidebar], 3.)),
+        ),
+        ("--sidebar-count-bg", hex(count_bg)),
+        ("--sidebar-count-text", hex(on_color(count_bg))),
+        (
+            "--sidebar-avatar-bg",
+            hex(if branded { white } else { elevated }),
         ),
         (
-            "--status-error",
-            hex(readable([0.85, 0.25, 0.3], &backgrounds, 4.5)),
+            "--sidebar-avatar-text",
+            hex(if branded {
+                readable(sidebar, &[white], 4.5)
+            } else {
+                muted
+            }),
         ),
+        (
+            "--sidebar-mark",
+            hex(readable(rgb(&theme.colors.primary)?, &[white], 4.5)),
+        ),
+        ("--sidebar-branded", if branded { "1" } else { "0" }.into()),
+        ("--action-bg", hex(action)),
+        ("--action-hover", hex(mix(action, on_action, 0.06))),
+        ("--action-text", hex(on_action)),
+        ("--action-border", hex(readable(action, &backgrounds, 3.))),
+        ("--action-soft", hex(mix(action, canvas, 0.85))),
+        ("--action-ink", hex(action_ink)),
     ]
     .into_iter()
     .map(|(k, v)| (k.into(), v))
-    .collect())
+    .collect();
+    result.extend(
+        [
+            ("--bg-canvas", hex(canvas)),
+            ("--bg-sidebar", hex(sidebar)),
+            ("--bg-surface", hex(surface)),
+            ("--bg-elevated", hex(elevated)),
+            ("--border-subtle", hex(mix(text, canvas, 0.86))),
+            ("--border-control", hex(border)),
+            ("--text-primary", hex(text)),
+            ("--text-muted", hex(muted)),
+            ("--accent-primary", hex(primary)),
+            ("--accent-secondary", hex(secondary)),
+            ("--accent-soft", hex(soft)),
+            (
+                "--graph-glow",
+                format!(
+                    "color-mix(in srgb, {} 14%, transparent)",
+                    hex(rgb(&theme.colors.graph_glow)?)
+                ),
+            ),
+            ("--text-on-accent", hex(on_accent)),
+            ("--focus-ring", hex(primary)),
+            (
+                "--status-success",
+                hex(readable([0.2, 0.66, 0.4], &backgrounds, 4.5)),
+            ),
+            (
+                "--status-warning",
+                hex(readable([0.8, 0.58, 0.17], &backgrounds, 4.5)),
+            ),
+            (
+                "--status-error",
+                hex(readable([0.85, 0.25, 0.3], &backgrounds, 4.5)),
+            ),
+        ]
+        .into_iter()
+        .map(|(k, v)| (k.into(), v)),
+    );
+    Ok(result)
 }
 pub fn presets() -> Vec<Theme> {
     [
@@ -291,6 +396,8 @@ pub fn presets() -> Vec<Theme> {
             canvas: c[2].into(),
             surface: c[3].into(),
             graph_glow: c[4].into(),
+            sidebar: None,
+            action: None,
         },
         source_url: None,
         confidence: None,
@@ -393,6 +500,40 @@ pub mod extract;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sidebar_and_action_colors_are_independent_and_legacy_themes_still_load() {
+        let legacy = serde_json::to_value(presets().remove(0)).unwrap();
+        assert!(legacy["colors"].get("sidebar").is_none());
+        let mut theme: Theme = serde_json::from_value(legacy).unwrap();
+        theme.preferred_mode = "light".into();
+        theme.colors.canvas = "#ffffff".into();
+        theme.colors.surface = "#ffffff".into();
+        theme.colors.sidebar = Some("#cc0c2f".into());
+        theme.colors.action = Some("#fcd116".into());
+        for mode in ["light", "dark"] {
+            let t = tokens(&theme, mode).unwrap();
+            assert_eq!(t["--bg-sidebar"], "#cc0c2f");
+            assert_eq!(t["--action-bg"], "#fcd116");
+            for (fg, bg) in [
+                ("--sidebar-text", "--bg-sidebar"),
+                ("--sidebar-muted", "--bg-sidebar"),
+                ("--sidebar-selected-text", "--sidebar-selected"),
+                ("--sidebar-count-text", "--sidebar-count-bg"),
+                ("--action-text", "--action-bg"),
+            ] {
+                assert!(contrast(&t[fg], &t[bg]).unwrap() >= 4.5, "{mode}: {fg}");
+            }
+            assert!(contrast(&t["--text-primary"], &t["--bg-canvas"]).unwrap() >= 4.5);
+        }
+        assert_eq!(tokens(&theme, "light").unwrap()["--bg-canvas"], "#ffffff");
+        theme.colors.sidebar = Some("#ffff00".into());
+        theme.colors.action = Some("#111111".into());
+        let t = tokens(&theme, "light").unwrap();
+        assert!(contrast(&t["--sidebar-text"], &t["--bg-sidebar"]).unwrap() >= 4.5);
+        assert!(contrast(&t["--action-text"], &t["--action-bg"]).unwrap() >= 4.5);
+        theme.colors.action = Some("not a color".into());
+        assert!(theme.validate().is_err());
+    }
     #[test]
     fn all_presets_keep_text_controls_and_buttons_readable_in_both_modes() {
         for preset in presets() {

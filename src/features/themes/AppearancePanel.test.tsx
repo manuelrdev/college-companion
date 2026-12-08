@@ -29,11 +29,13 @@ const school: Theme = {
   name: "School colors",
   preferredMode: "light",
   colors: {
-    primary: "#c20000",
-    secondary: "#ffffff",
+    primary: "#cc0c2f",
+    secondary: "#fcd116",
     canvas: "#ffffff",
-    surface: "#fffafa",
-    graphGlow: "#c20000",
+    surface: "#ffffff",
+    graphGlow: "#cc0c2f",
+    sidebar: "#cc0c2f",
+    action: "#fcd116",
   },
   sourceUrl: "https://www.example.edu/",
 };
@@ -46,10 +48,12 @@ const dark = {
 };
 const light = {
   "--bg-canvas": "#ffffff",
-  "--bg-sidebar": "#fffcfc",
-  "--bg-surface": "#fffafa",
+  "--bg-sidebar": "#cc0c2f",
+  "--bg-surface": "#ffffff",
   "--bg-elevated": "#f4efef",
   "--accent-primary": "#b10000",
+  "--action-bg": "#fcd116",
+  "--sidebar-branded": "1",
 };
 const initial: Appearance = {
   activeId: "school",
@@ -111,6 +115,8 @@ beforeEach(() => {
         ...light,
         "--bg-canvas": theme.colors.canvas,
         "--bg-surface": theme.colors.surface,
+        "--bg-sidebar": theme.colors.sidebar ?? light["--bg-sidebar"],
+        "--action-bg": theme.colors.action ?? light["--action-bg"],
       },
     }),
   );
@@ -120,7 +126,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
-it("applying school colors replaces the entire dark palette with light surfaces", async () => {
+it("applying school colors keeps a white workspace with a crimson sidebar and gold actions", async () => {
   render(
     <ThemeProvider>
       <Harness />
@@ -140,6 +146,7 @@ it("applying school colors replaces the entire dark palette with light surfaces"
   for (const [key, color] of Object.entries(light))
     expect(document.documentElement.style.getPropertyValue(key)).toBe(color);
   expect(document.documentElement.style.colorScheme).toBe("light");
+  expect(document.documentElement.dataset.sidebar).toBe("brand");
   await waitFor(() =>
     expect(mermaid.initialize).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -162,10 +169,12 @@ it("the custom builder starts from the active colors and a white canvas changes 
     name: "Primary accent hex",
   });
   await waitFor(() =>
-    expect((primary as HTMLInputElement).value).toBe("#c20000"),
+    expect((primary as HTMLInputElement).value).toBe("#cc0c2f"),
   );
   const user = userEvent.setup();
-  const canvas = screen.getByRole("textbox", { name: "Canvas background hex" });
+  const canvas = screen.getByRole("textbox", {
+    name: "Workspace background hex",
+  });
   await user.clear(canvas);
   await user.type(canvas, "#ffffff");
   expect(
@@ -182,8 +191,8 @@ it("the custom builder starts from the active colors and a white canvas changes 
       preferredMode: "light",
       colors: expect.objectContaining({
         canvas: "#ffffff",
-        primary: "#c20000",
-        surface: "#fefafa",
+        primary: "#cc0c2f",
+        surface: "#fefafb",
       }),
     }),
   );
@@ -195,6 +204,44 @@ it("the custom builder starts from the active colors and a white canvas changes 
         colors: expect.objectContaining({ canvas: "#ffffff" }),
       }),
     ),
+  );
+});
+it("changing the button fill keeps the sidebar and canvas in their separate colors", async () => {
+  api.appearance.mockResolvedValue({ ...initial, mode: "light" });
+  render(
+    <ThemeProvider>
+      <Harness />
+    </ThemeProvider>,
+  );
+  const action = await screen.findByRole("textbox", {
+    name: "Buttons / selected navigation hex",
+  });
+  await waitFor(() =>
+    expect((action as HTMLInputElement).value).toBe("#fcd116"),
+  );
+  const user = userEvent.setup();
+  await user.clear(action);
+  await user.type(action, "#ffcc26");
+  await waitFor(() =>
+    expect(api.previewTheme).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        colors: expect.objectContaining({
+          sidebar: "#cc0c2f",
+          canvas: "#ffffff",
+          surface: "#ffffff",
+          action: "#ffcc26",
+        }),
+      }),
+    ),
+  );
+  expect(document.documentElement.style.getPropertyValue("--bg-canvas")).toBe(
+    "#ffffff",
+  );
+  expect(document.documentElement.style.getPropertyValue("--bg-sidebar")).toBe(
+    "#cc0c2f",
+  );
+  expect(document.documentElement.style.getPropertyValue("--action-bg")).toBe(
+    "#ffcc26",
   );
 });
 it("a slow old custom preview cannot repaint an applied school theme", async () => {

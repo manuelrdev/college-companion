@@ -1,10 +1,10 @@
-College Companion 0.6.1
+College Companion 0.6.2
 
-School colors now change the whole study space:
-• Apply school colors uses a white base with brand-tinted sidebar, pages, panels, forms, and dialogs instead of retaining the old black canvas. Dark and System modes remain available.
-• School color extraction distinguishes a white website toolbar from a primary brand color. Text, buttons, and controls retain readable contrast.
-• The custom color builder starts with your active palette. Picking a light canvas switches the full preview to a light base, and saved colors survive restart.
-• Graph illustrations and Mermaid diagrams follow the active app palette. A delayed custom preview cannot overwrite an applied theme.
-• The saved school URL appears correctly when settings finish loading.
+School themes now use the reference layout:
+• A solid school-color sidebar, white workspace and cards, and a separate secondary color for primary buttons and selected navigation. Pitt State uses its published crimson and gold instead of the website framework's gray secondary color.
+• Sidebar text, icons, avatars, active navigation, and count badges have their own readable foreground colors. The semester picker stays a separate readable card.
+• The sidebar includes a matching College Companion line mark on a white tile. Class cards use secondary-color icons, and search retains a clear input border.
+• Sidebar background and Buttons / selected navigation now have independent color controls in the custom builder. Changing an action color does not repaint the workspace.
+• Existing custom themes remain saved. Older theme records without the new optional color roles continue to load and export/import normally.
 
 This signed update replaces the installed app and restarts. Learner files, Keychain credentials, model choices, history, and existing plan-only billing protections are preserved.

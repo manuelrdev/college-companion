@@ -13,6 +13,8 @@ const blank: Theme = {
     canvas: "#101319",
     surface: "#181c25",
     graphGlow: "#b4a1dc",
+    sidebar: "#15171d",
+    action: "#b4a1dc",
   },
 };
 function mixHex(color: string, target: number, amount: number) {
@@ -75,15 +77,22 @@ function editableTheme(state: Appearance): Theme {
       ...selected.colors,
       canvas: state[mode]["--bg-canvas"],
       surface: state[mode]["--bg-surface"],
+      sidebar: selected.colors.sidebar ?? state[mode]["--bg-sidebar"],
+      action:
+        selected.colors.action ??
+        state[mode]["--action-bg"] ??
+        selected.colors.primary,
     },
   };
 }
 export function Swatches({ theme }: { theme: Theme }) {
   return (
     <span className="theme-swatches">
-      {Object.values(theme.colors).map((color, i) => (
-        <i key={i} style={{ background: color }} title={color} />
-      ))}
+      {Object.values(theme.colors)
+        .filter((color): color is string => typeof color === "string")
+        .map((color, i) => (
+          <i key={i} style={{ background: color }} title={color} />
+        ))}
     </span>
   );
 }
@@ -145,8 +154,9 @@ export function SchoolThemeCard({
       </div>
       <p className="muted">
         School colors style the whole app: pages, sidebar, panels, forms, and
-        dialogs. Apply uses a white base. Choose Dark or System in Appearance
-        &amp; Themes.
+        dialogs. The primary school color fills the sidebar, the second brand
+        color highlights buttons and selected navigation, and the workspace
+        stays white.
       </p>
       {current && (
         <label className="check-row school-theme-toggle">
@@ -215,8 +225,8 @@ export function AppearancePanel() {
     if (!dirty) return;
     const timer = setTimeout(() => {
       if (
-        !Object.values(draft.colors).every((value) =>
-          /^#[0-9a-f]{6}$/i.test(value),
+        !Object.values(draft.colors).every(
+          (value) => value == null || /^#[0-9a-f]{6}$/i.test(value),
         )
       )
         return;
@@ -313,8 +323,8 @@ export function AppearancePanel() {
       <section className="theme-builder">
         <h3>Custom color builder</h3>
         <p className="muted">
-          Colors preview across the whole app. Choosing a light canvas switches
-          to a light base. Text stays readable; save to keep your changes.
+          Set the sidebar, workspace, and action colors independently. Colors
+          preview across the app; save to keep your changes.
         </p>
         <label>
           Theme name
@@ -342,8 +352,10 @@ export function AppearancePanel() {
             [
               ["primary", "Primary accent"],
               ["secondary", "Secondary accent"],
-              ["canvas", "Canvas background"],
+              ["canvas", "Workspace background"],
               ["surface", "Surface / card"],
+              ["sidebar", "Sidebar background"],
+              ["action", "Buttons / selected navigation"],
               ["graphGlow", "Knowledge graph glow"],
             ] as const
           ).map(([key, label]) => (
@@ -354,15 +366,15 @@ export function AppearancePanel() {
                   type="color"
                   aria-label={label + " color"}
                   value={
-                    /^#[0-9a-f]{6}$/i.test(draft.colors[key])
-                      ? draft.colors[key]
+                    /^#[0-9a-f]{6}$/i.test(draft.colors[key] ?? "")
+                      ? (draft.colors[key] ?? "#000000")
                       : "#000000"
                   }
                   onChange={(e) => change(key, e.target.value)}
                 />
                 <input
                   aria-label={label + " hex"}
-                  value={draft.colors[key]}
+                  value={draft.colors[key] ?? ""}
                   maxLength={7}
                   onChange={(e) => change(key, e.target.value)}
                 />

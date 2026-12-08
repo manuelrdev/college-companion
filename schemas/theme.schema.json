@@ -55,6 +55,18 @@
         },
         "graphGlow": {
           "type": "string"
+        },
+        "sidebar": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "action": {
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "additionalProperties": false,

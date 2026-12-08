@@ -4,6 +4,20 @@ export function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`brand ${compact ? "compact" : ""}`}>
       <img src={icon} alt="" />
+      <span className="brand-school-mark" aria-hidden="true">
+        <svg
+          viewBox="0 0 40 40"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.3"
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        >
+          <path d="m5 11 15-6 15 6-15 6-15-6Z" />
+          <path d="m13 14 7 3 7-3v6c-4 2-10 2-14 0v-6ZM35 11v9" />
+          <path d="M20 26c-4-4-9-5-14-4v12c6-1 10 0 14 4 4-4 8-5 14-4V22c-5-1-10 0-14 4Zm0 0v12" />
+        </svg>
+      </span>
       <span>
         College<span className="brand-second">Companion</span>
       </span>

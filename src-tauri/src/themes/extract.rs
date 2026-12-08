@@ -294,45 +294,72 @@ pub async fn extract(value: String) -> Result<Theme> {
 }
 fn school_theme(candidates: &[String], url: String, confidence: &str) -> Result<Theme> {
     // A white browser toolbar is a surface, not the school's primary brand color.
-    let primary = candidates
-        .iter()
-        .find(|color| {
-            super::rgb(color).is_ok_and(|rgb| {
-                let min = rgb.iter().copied().fold(f64::INFINITY, f64::min);
-                let max = rgb.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-                max - min >= 0.15
-            })
+    // Published brand values take precedence over generic framework variables.
+    // Source: https://www.pittstate.edu/office/university-marketing/psu-brand-guide-online-revised-jan24.pdf
+    let verified = Url::parse(&url).ok().and_then(|url| {
+        url.host_str()
+            .filter(|host| *host == "pittstate.edu" || host.ends_with(".pittstate.edu"))
+            .map(|_| ("#cc0c2f", "#fcd116"))
+    });
+    let primary = verified
+        .map(|brand| brand.0.to_string())
+        .or_else(|| {
+            candidates
+                .iter()
+                .find(|color| {
+                    super::rgb(color).is_ok_and(|rgb| {
+                        let min = rgb.iter().copied().fold(f64::INFINITY, f64::min);
+                        let max = rgb.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                        max - min >= 0.15
+                    })
+                })
+                .or_else(|| candidates.first())
+                .cloned()
         })
-        .or_else(|| candidates.first())
-        .cloned()
         .ok_or_else(|| {
             failed(
             "No reliable school colors were found. Choose primary and secondary swatches manually.",
         )
         })?;
     let p = super::rgb(&primary)?;
-    let secondary = candidates
-        .iter()
-        .skip(1)
-        .find(|c| {
-            super::rgb(c)
-                .is_ok_and(|c| c.iter().zip(p).map(|(a, b)| (a - b).abs()).sum::<f64>() > 0.35)
+    let secondary = verified
+        .map(|brand| brand.1.to_string())
+        .or_else(|| {
+            candidates
+                .iter()
+                .find(|c| {
+                    super::rgb(c).is_ok_and(|c| {
+                        let min = c.iter().copied().fold(f64::INFINITY, f64::min);
+                        let max = c.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                        max - min >= 0.18
+                            && c.iter().zip(p).map(|(a, b)| (a - b).abs()).sum::<f64>() > 0.6
+                    })
+                })
+                .cloned()
         })
-        .cloned()
-        .unwrap_or_else(|| super::hex(super::mix(p, [0.55, 0.65, 0.72], 0.55)));
+        .unwrap_or_else(|| primary.clone());
     Ok(Theme {
         id: "school".into(),
         name: "School colors".into(),
         preferred_mode: "light".into(),
         colors: ThemeColors {
             primary: primary.clone(),
-            secondary,
+            secondary: secondary.clone(),
             canvas: "#ffffff".into(),
-            surface: super::hex(super::mix(p, [1.; 3], 0.98)),
-            graph_glow: primary,
+            surface: "#ffffff".into(),
+            graph_glow: primary.clone(),
+            sidebar: Some(primary),
+            action: Some(secondary),
         },
         source_url: Some(url),
-        confidence: Some(confidence.into()),
+        confidence: Some(
+            if verified.is_some() {
+                "high"
+            } else {
+                confidence
+            }
+            .into(),
+        ),
     })
 }
 pub fn apply(context: &crate::workspace::Context, theme: Theme) -> Result<super::Appearance> {
@@ -376,12 +403,7 @@ mod tests {
         assert_eq!(theme.colors.primary, "#c20000");
         assert_eq!(theme.colors.canvas, "#ffffff");
         let light = super::super::tokens(&theme, "light").unwrap();
-        for background in [
-            "--bg-canvas",
-            "--bg-sidebar",
-            "--bg-surface",
-            "--bg-elevated",
-        ] {
+        for background in ["--bg-canvas", "--bg-surface", "--bg-elevated"] {
             assert!(super::super::luminance(super::super::rgb(&light[background]).unwrap()) > 0.8);
             assert!(
                 super::super::contrast(&light["--text-primary"], &light[background]).unwrap()
@@ -392,6 +414,32 @@ mod tests {
                     >= 4.5
             );
         }
+        assert_eq!(light["--bg-sidebar"], "#c20000");
+        assert!(
+            super::super::contrast(&light["--sidebar-text"], &light["--bg-sidebar"]).unwrap()
+                >= 4.5
+        );
+    }
+    #[test]
+    fn pitt_state_uses_published_crimson_and_gold_instead_of_framework_gray() {
+        let theme = school_theme(
+            &["#c20000".into(), "#c1c3ce".into()],
+            "https://www.pittstate.edu/index.html".into(),
+            "medium",
+        )
+        .unwrap();
+        assert_eq!(theme.colors.primary, "#cc0c2f");
+        assert_eq!(theme.colors.sidebar.as_deref(), Some("#cc0c2f"));
+        assert_eq!(theme.colors.action.as_deref(), Some("#fcd116"));
+        assert_eq!(theme.colors.canvas, "#ffffff");
+        let other = school_theme(
+            &["#123456".into(), "#00cc66".into()],
+            "https://pittstate.edu.example.com/".into(),
+            "medium",
+        )
+        .unwrap();
+        assert_eq!(other.colors.primary, "#123456");
+        assert_eq!(other.colors.action.as_deref(), Some("#00cc66"));
     }
     #[test]
     fn rejects_private_and_mapped_addresses_and_parses_brand_styles() {

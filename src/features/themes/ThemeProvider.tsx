@@ -61,6 +61,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.style.colorScheme = mode;
     document.documentElement.dataset.mode = mode;
     document.documentElement.dataset.theme = state.activeId;
+    document.documentElement.dataset.sidebar =
+      activeTokens?.["--sidebar-branded"] === "1" ? "brand" : "neutral";
   }, [state, activeTokens, mode]);
   async function apply(id: string, mode = state?.mode ?? "dark") {
     ++previewRequest.current;

@@ -173,6 +173,8 @@ fn applying_school_theme_replaces_a_dark_base_and_persists_all_surfaces() {
             canvas: "#ffffff".into(),
             surface: "#fffafa".into(),
             graph_glow: "#c20000".into(),
+            sidebar: Some("#cc0c2f".into()),
+            action: Some("#fcd116".into()),
         },
         source_url: Some("https://www.example.edu/".into()),
         confidence: Some("high".into()),
@@ -182,14 +184,23 @@ fn applying_school_theme_replaces_a_dark_base_and_persists_all_surfaces() {
     assert_eq!(result.active_id, "school");
     let reopened = crate::themes::status(&a.context).unwrap();
     assert_eq!(reopened.mode, "light");
-    for key in [
-        "--bg-canvas",
-        "--bg-sidebar",
-        "--bg-surface",
-        "--bg-elevated",
-    ] {
+    for key in ["--bg-canvas", "--bg-surface", "--bg-elevated"] {
         assert_eq!(reopened.light[key], result.light[key]);
         assert!(crate::themes::contrast("#000000", &result.light[key]).unwrap() > 17.);
+    }
+    assert_eq!(reopened.light["--bg-sidebar"], "#cc0c2f");
+    assert_eq!(reopened.light["--action-bg"], "#fcd116");
+    for (foreground, background) in [
+        ("--sidebar-text", "--bg-sidebar"),
+        ("--sidebar-muted", "--bg-sidebar"),
+        ("--sidebar-selected-text", "--sidebar-selected"),
+        ("--action-text", "--action-bg"),
+    ] {
+        assert!(
+            crate::themes::contrast(&reopened.light[foreground], &reopened.light[background])
+                .unwrap()
+                >= 4.5
+        );
     }
     assert_eq!(fs::read(a.root.join("class.json")).unwrap(), before);
     let dark = crate::themes::apply(&a.context, "school", "dark").unwrap();

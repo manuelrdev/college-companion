@@ -6,6 +6,8 @@ export const colorsSchema = z.object({
   canvas: z.string(),
   surface: z.string(),
   graphGlow: z.string(),
+  sidebar: z.string().nullable().optional(),
+  action: z.string().nullable().optional(),
 });
 export const themeSchema = z.object({
   id: z.string(),

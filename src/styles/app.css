@@ -25,6 +25,25 @@
   --status-error: #e5a8aa;
   --status-warning: #ddc795;
   --status-success: #a4c7b5;
+  --content-text: #e8e7eb;
+  --content-muted: #838691;
+  --content-accent: #b4a1dc;
+  --sidebar-text: #e8e7eb;
+  --sidebar-muted: #838691;
+  --sidebar-border: #45434e;
+  --sidebar-hover: #24212d;
+  --sidebar-selected: #24212d;
+  --sidebar-selected-text: #b4a1dc;
+  --sidebar-selected-border: #777283;
+  --sidebar-avatar-bg: #20232c;
+  --sidebar-avatar-text: #b4a1dc;
+  --sidebar-mark: #b4a1dc;
+  --action-bg: #b4a1dc;
+  --action-text: #17131e;
+  --action-hover: #c0aee7;
+  --action-border: #b4a1dc;
+  --action-soft: #282333;
+  --action-ink: #b4a1dc;
   --muted: var(--text-muted);
   --line: var(--border-subtle);
   --lavender: var(--accent-primary);
@@ -97,6 +116,9 @@ fieldset {
   width: 43px;
   height: 43px;
 }
+.brand-school-mark {
+  display: none;
+}
 .brand-second {
   display: block;
   font-size: 13px;
@@ -130,15 +152,15 @@ fieldset {
   white-space: nowrap;
 }
 .button.primary {
-  background: var(--accent-primary);
-  color: var(--text-on-accent);
+  background: var(--action-bg);
+  color: var(--action-text);
   border-color: color-mix(in srgb, var(--accent-primary) 33.33%, transparent);
   box-shadow:
     inset 0 1px color-mix(in srgb, var(--text-primary) 13.33%, transparent),
     0 3px 10px #0001;
 }
 .button.primary:hover:not(:disabled) {
-  background: var(--accent-primary);
+  background: var(--action-hover);
 }
 .button.secondary {
   background: color-mix(in srgb, var(--text-primary) 1.57%, transparent);
@@ -1020,6 +1042,10 @@ textarea::placeholder {
   align-items: center;
   gap: 8px;
   color: var(--text-muted);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 0 10px;
 }
 .search-box input {
   background: none;
@@ -1416,8 +1442,8 @@ textarea::placeholder {
   width: 27px;
   height: 27px;
   border-radius: 6px;
-  background: var(--accent-primary);
-  color: var(--text-on-accent);
+  background: var(--action-bg);
+  color: var(--action-text);
   border: 0;
   transform: rotate(180deg);
   margin-left: 6px;
@@ -2430,8 +2456,8 @@ textarea::placeholder {
   width: 29px;
   border: 0;
   border-radius: 6px;
-  background: var(--accent-primary);
-  color: var(--text-on-accent);
+  background: var(--action-bg);
+  color: var(--action-text);
   flex-shrink: 0;
 }
 .stop-button {
@@ -2946,7 +2972,7 @@ textarea::placeholder {
   font-weight: 500;
 }
 .archive-banner {
-  background: var(--bg-sidebar);
+  background: var(--bg-elevated);
 }
 .semester-dates {
   display: grid;
@@ -3136,16 +3162,12 @@ textarea::placeholder {
 
 /* Shared feature surfaces follow the active theme, including Light and System. */
 .button.primary {
-  background: var(--accent-primary);
-  color: var(--text-on-accent);
-  border-color: var(--accent-primary);
+  background: var(--action-bg);
+  color: var(--action-text);
+  border-color: var(--action-border);
 }
 .button.primary:hover {
-  background: color-mix(
-    in srgb,
-    var(--accent-primary) 87%,
-    var(--text-primary)
-  );
+  background: var(--action-hover);
 }
 input,
 textarea,
@@ -4450,4 +4472,102 @@ button:focus-visible {
 .study-diagram svg tspan {
   fill: var(--text-primary);
   font-size: 14px;
+}
+
+/* Brand navigation has its own readable foreground; it does not recolor the workspace. */
+:root[data-sidebar="brand"] .sidebar {
+  --text-primary: var(--sidebar-text);
+  --text-muted: var(--sidebar-muted);
+  --accent-primary: var(--sidebar-text);
+  --accent-soft: var(--sidebar-hover);
+  --focus-ring: var(--sidebar-text);
+  background: var(--bg-sidebar);
+  color: var(--sidebar-text);
+  border-right-color: var(--sidebar-border);
+}
+:root[data-sidebar="brand"] .sidebar .semester-switcher {
+  --text-primary: var(--content-text);
+  --text-muted: var(--content-muted);
+  --accent-primary: var(--content-accent);
+  --focus-ring: var(--content-accent);
+  background: var(--bg-surface);
+  color: var(--content-text);
+}
+:root[data-sidebar="brand"] .sidebar .main-nav > button.active,
+:root[data-sidebar="brand"] .sidebar .workspace-switch.selected {
+  background: var(--sidebar-selected);
+  color: var(--sidebar-selected-text);
+  border-color: var(--sidebar-selected-border);
+}
+:root[data-sidebar="brand"] .sidebar .workspace-avatar,
+:root[data-sidebar="brand"] .sidebar .profile-avatar {
+  background: var(--sidebar-avatar-bg);
+  color: var(--sidebar-avatar-text);
+}
+:root[data-sidebar="brand"] .sidebar .class-dot {
+  background: var(--sidebar-text);
+}
+:root[data-sidebar="brand"] .sidebar .workspace-label {
+  background: var(--sidebar-hover);
+  border-color: var(--sidebar-border);
+}
+:root[data-sidebar="brand"]
+  .sidebar
+  .main-nav
+  > button:hover:not(.active):not(:disabled),
+:root[data-sidebar="brand"] .sidebar .class-nav button:hover:not(:disabled),
+:root[data-sidebar="brand"] .sidebar .class-nav button.selected {
+  background: var(--sidebar-hover);
+  color: var(--sidebar-text);
+}
+:root[data-sidebar="brand"] .sidebar .brand img {
+  display: none;
+}
+:root[data-sidebar="brand"] .sidebar .brand-school-mark {
+  display: grid;
+  place-items: center;
+  width: 43px;
+  height: 43px;
+  flex-shrink: 0;
+  background: #ffffff;
+  color: var(--sidebar-mark);
+  border-radius: 11px;
+  box-shadow: 0 2px 5px #0001;
+}
+.brand-school-mark svg {
+  width: 31px;
+  height: 31px;
+}
+:root[data-sidebar="brand"] .sidebar .brand.compact .brand-school-mark {
+  width: 35px;
+  height: 35px;
+  border-radius: 9px;
+}
+.brand.compact .brand-school-mark svg {
+  width: 26px;
+  height: 26px;
+}
+:root[data-sidebar="brand"] .sidebar .main-nav > button.active .nav-count {
+  color: var(--sidebar-count-text);
+  background: var(--sidebar-count-bg);
+  min-width: 17px;
+  padding: 3px 5px;
+  border-radius: 5px;
+  text-align: center;
+}
+:root[data-sidebar="brand"] .class-card {
+  background: var(--bg-surface);
+  border-color: var(--border-subtle);
+}
+:root[data-sidebar="brand"] .class-card-icon,
+:root[data-sidebar="brand"] .new-class-card > span {
+  color: var(--action-ink);
+  background: var(--action-soft);
+}
+:root[data-sidebar="brand"] .new-class-card > span {
+  border-color: var(--action-bg);
+}
+:root[data-sidebar="brand"] .new-class-card {
+  background: color-mix(in srgb, var(--bg-elevated) 45%, var(--bg-canvas));
+  border-width: 2px;
 }
