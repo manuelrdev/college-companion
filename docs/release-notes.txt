@@ -1,10 +1,11 @@
-College Companion 0.7.1 — Windows desktop
+College Companion 0.7.2 — Windows desktop
 
 • First Windows x64 installer, with a native title bar, app icon, Start menu shortcut, and per-user installation.
 • Windows credentials use per-user DPAPI encryption. Browser sign-in and file-manager actions work on both desktop platforms.
 • Windows Settings → Check update verifies signed private GitHub packages, replaces the existing installation, and restarts the app.
 • Classes, semesters, AI chats, themes, graph, search, portable bundles, and paired/folder sync share the existing macOS data formats.
 • Local text, PPTX, and searchable PDF extraction with page citations and PDF previews. Windows scans/images/audio/video use imported or edited transcripts; no paid cloud OCR or transcription fallback.
+• Fixed Windows local-image preview permissions and added an installed WebView/native-IPC health check.
 • Fixed Windows-safe atomic saves, copied-file flushing, and free-space checks for library migration.
 • Hardened Windows credential-buffer handling and first-run installer acceptance checks.
 • Both macOS and Windows validate before the complete signed release is published. Windows installer validation includes startup, in-place replacement, settings preservation, and restart.

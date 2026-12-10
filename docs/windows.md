@@ -1,6 +1,6 @@
 # Windows
 
-College Companion v0.7.1 adds a native Windows x64 installer for Intel/AMD PCs. ARM64 Windows may run this x64 build through Windows emulation; a native ARM64 package has not been validated. Use a supported Windows 11 installation with Microsoft Edge WebView2. The installer downloads Microsoft's free WebView2 runtime if it is missing.
+College Companion v0.7.2 adds a native Windows x64 installer for Intel/AMD PCs. ARM64 Windows may run this x64 build through Windows emulation; a native ARM64 package has not been validated. Use a supported Windows 11 installation with Microsoft Edge WebView2. The installer downloads Microsoft's free WebView2 runtime if it is missing.
 
 ## Install
 
@@ -35,4 +35,4 @@ All production inference keeps the existing plan-only restrictions: no API keys 
 
 ## Validation
 
-The desktop workflow validates on actual macOS and Windows runners. Windows tests cover library creation, revision-safe saves, migration, bundle transfer, sync/recovery, billing guards, long-token DPAPI round trips/tamper rejection, and local PDF extraction/preview. A release smoke test installs the production Windows package, opens its native window, closes it, reinstalls over the same location, checks settings preservation, and opens it again. Live provider sign-in and real two-computer sync still require acceptance on the owner's Windows PC.
+The desktop workflow validates on actual macOS and Windows runners. Windows tests cover library creation, revision-safe saves, migration, bundle transfer, sync/recovery, billing guards, long-token DPAPI round trips/tamper rejection, and local PDF extraction/preview. A release smoke test installs the production Windows package, opens its native window, verifies the rendered interface and native backend connection, closes it, reinstalls over the same location, checks settings preservation, and opens it again. Live provider sign-in and real two-computer sync still require acceptance on the owner's Windows PC.

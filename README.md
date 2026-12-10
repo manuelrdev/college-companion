@@ -8,7 +8,7 @@ The planned app combines a Measure → Plan → Teach → Practice tutoring loop
 
 ## Current status
 
-**v0.7.0 adds Windows to the completed macOS milestones.** Semester and Self-Study workspaces, read-only archives, and scoped search now work alongside portable class/semester/library bundles, optional paired LAN sync and an iCloud/folder catch-up bridge, school/custom themes, chapters and on-device material extraction, source-grounded Consult memory, editable propositions and reasoning chains, the interactive learning phases, rich technical rendering, and a searchable Learning Guide.
+**v0.7.2 adds Windows to the completed macOS milestones.** Semester and Self-Study workspaces, read-only archives, and scoped search now work alongside portable class/semester/library bundles, optional paired LAN sync and an iCloud/folder catch-up bridge, school/custom themes, chapters and on-device material extraction, source-grounded Consult memory, editable propositions and reasoning chains, the interactive learning phases, rich technical rendering, and a searchable Learning Guide.
 
 Rust owns filesystem access, source provenance, conflict recovery, credentials, routing, and inference billing guards. Originals remain in the learner's vault; local SQLite indexes can be rebuilt. Sync starts off until the owner enables it. A detected iCloud Drive folder is the suggested bridge, with folder overrides for existing shared storage. See [the combined upgrade and its limits](docs/upgrade-0.6.md).
 

@@ -12,12 +12,18 @@ function Install-App {
   if ($installed -ne $version) { throw "Installed version $installed differs from $version." }
 }
 function Start-And-Stop-App {
-  $app = Start-Process $executable -PassThru
+  # Enable loopback-only WebView2 diagnostics in this CI process, never in app config.
+  $previousArguments = $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS
+  $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-address=127.0.0.1 --remote-debugging-port=9333'
+  try { $app = Start-Process $executable -PassThru }
+  finally { $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $previousArguments }
   try {
     Start-Sleep -Seconds 12
     $app.Refresh()
     if ($app.HasExited) { throw "The installed app exited during startup: $($app.ExitCode)" }
     if ($app.MainWindowHandle -eq 0) { throw 'The installed app did not open its window.' }
+    & node scripts/check-windows-webview.mjs
+    if ($LASTEXITCODE -ne 0) { throw 'The installed Windows UI failed its native health check.' }
     Write-Host "Opened College Companion $version with a native window."
   } finally {
     if (!$app.HasExited) {
