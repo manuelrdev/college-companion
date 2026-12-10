@@ -19,6 +19,9 @@
   },
   "bundle": {
     "targets": ["nsis"],
+    "resources": {
+      "windows/TAURI-LICENSE-MIT": "licenses/tauri-installer-MIT.txt"
+    },
     "icon": ["icons/icon.ico"],
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
