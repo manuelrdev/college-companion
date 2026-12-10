@@ -1415,9 +1415,8 @@ mod tests {
                 Some(target.handle),
             )
             .unwrap();
-        assert!(plan
-            .destination_path
-            .ends_with("new-local-home/College Companion"));
+        assert!(Path::new(&plan.destination_path)
+            .ends_with(Path::new("new-local-home").join("College Companion")));
         let result = service.migrate(plan.token).unwrap();
         assert_ne!(
             result.root_path.as_ref().unwrap(),
@@ -1617,7 +1616,7 @@ mod tests {
             .strip_prefix(&root)
             .unwrap()
             .to_string_lossy()
-            .to_string();
+            .replace('\\', "/");
         let first: library::write::Manifest =
             crate::storage::read_json_versions(&root.join("sync/manifest.json"), &[1, 2]).unwrap();
         fs::write(&path, "Updated learner note").unwrap();

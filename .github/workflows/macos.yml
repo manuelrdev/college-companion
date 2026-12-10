@@ -37,6 +37,12 @@ jobs:
         with:
           toolchain: stable
           components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+        with:
+          workspaces: "src-tauri -> target"
+          shared-key: ${{ runner.os }}-validation
+          cache-on-failure: true
+          cache-bin: false
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm test
@@ -75,6 +81,12 @@ jobs:
         with:
           toolchain: stable
           targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@e9d7b9f1e587218970671bac74e5511ed9506e6a # v2
+        with:
+          workspaces: "src-tauri -> target"
+          shared-key: ${{ matrix.target }}-release
+          cache-on-failure: true
+          cache-bin: false
       - run: pnpm install --frozen-lockfile
       - name: Build signed desktop package
         env:
