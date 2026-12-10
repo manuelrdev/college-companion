@@ -67,6 +67,10 @@ fn transform(bytes: &[u8], service: &str, id: Uuid, encrypt: bool) -> Result<Zer
     if success == 0 {
         return Err(unavailable());
     }
+    if output.pbData.is_null() || output.cbData == 0 {
+        unsafe { LocalFree(output.pbData.cast()) };
+        return Err(unavailable());
+    }
     // Both DPAPI APIs allocate with LocalAlloc, even for empty output.
     let result = unsafe {
         let memory = std::slice::from_raw_parts_mut(output.pbData, output.cbData as usize);

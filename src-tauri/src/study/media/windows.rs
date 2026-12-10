@@ -52,7 +52,7 @@ pub(super) fn extract(
     if !["pdf", "preview"].contains(&mode) {
         // Windows OCR requires MSIX package identity. This NSIS release never
         // substitutes separately billed cloud OCR or transcription.
-        return Err(AppError::new("transcript_required", "On Windows, attach a UTF-8 transcript or use Edit transcript for images, scans, audio, and video. Automatic OCR and speech extraction are currently available on macOS. The original attachment is preserved."));
+        return Err(AppError::new("transcript_required", "On Windows, attach a UTF-8 transcript or use Add transcript for images, scans, audio, and video. Automatic OCR and speech extraction are currently available on macOS. The original attachment is preserved."));
     }
     if std::fs::metadata(path)?.len() > 64 * 1024 * 1024 {
         return Err(AppError::new(

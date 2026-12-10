@@ -229,6 +229,7 @@ pub(crate) mod tests {
         ] {
             assert!(safe_join(root.path(), path).is_err(), "{path}");
         }
+        #[cfg(unix)]
         let outside = tempfile::tempdir().unwrap();
         #[cfg(unix)]
         std::os::unix::fs::symlink(outside.path(), root.path().join("linked")).unwrap();

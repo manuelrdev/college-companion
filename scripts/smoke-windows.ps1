@@ -31,10 +31,20 @@ Start-And-Stop-App
 # Reinstall into the same directory and verify machine data is retained.
 $support = Join-Path $env:APPDATA 'dev.manuelr.college-companion'
 $settings = Join-Path $support 'settings.json'
-if (!(Test-Path $settings)) { throw 'App startup did not create its settings.' }
+$devicePath = Join-Path $support 'device.json'
+if (!(Test-Path $devicePath)) { throw 'App startup did not create its device identity.' }
+# Fresh onboarding creates the device identity before learner settings exist.
+# Seed valid synthetic settings only on this disposable CI runner.
+if (!(Test-Path $settings)) {
+  $device = Get-Content $devicePath | ConvertFrom-Json
+  @{ schemaVersion = 1; deviceId = $device.id; root = $null; classes = @(); activeClassId = $null; activeSemesterId = $null; selfStudy = $false } |
+    ConvertTo-Json | Set-Content $settings -Encoding utf8
+}
 $before = (Get-FileHash $settings).Hash
+$deviceBefore = (Get-FileHash $devicePath).Hash
 Install-App
 if ((Get-FileHash $settings).Hash -ne $before) { throw 'Replacement changed existing app settings.' }
 Start-And-Stop-App
+if ((Get-FileHash $settings).Hash -ne $before -or (Get-FileHash $devicePath).Hash -ne $deviceBefore) { throw 'Restart changed the existing settings or device identity.' }
 if (@(Get-ChildItem $directory -Filter 'college-companion*.exe').Count -ne 1) { throw 'Multiple production executables remain.' }
 Write-Host 'Verified Windows install, startup, replacement, restart, and settings preservation.'

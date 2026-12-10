@@ -6,6 +6,7 @@ use serde::Deserialize;
 use std::sync::atomic::Ordering;
 use std::{path::Path, sync::atomic::AtomicBool};
 #[cfg(target_os = "windows")]
+#[path = "media/windows.rs"]
 mod windows;
 
 #[derive(Debug, Deserialize)]

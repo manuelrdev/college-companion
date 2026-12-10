@@ -1,6 +1,6 @@
 # Windows
 
-College Companion v0.7.0 adds a native Windows x64 installer for Intel/AMD PCs. ARM64 Windows may run this x64 build through Windows emulation; a native ARM64 package has not been validated. Use a supported Windows 11 installation with Microsoft Edge WebView2. The installer downloads Microsoft's free WebView2 runtime if it is missing.
+College Companion v0.7.1 adds a native Windows x64 installer for Intel/AMD PCs. ARM64 Windows may run this x64 build through Windows emulation; a native ARM64 package has not been validated. Use a supported Windows 11 installation with Microsoft Edge WebView2. The installer downloads Microsoft's free WebView2 runtime if it is missing.
 
 ## Install
 
@@ -27,7 +27,7 @@ For ongoing sync, configure the same bridge on both computers, or enable LAN and
 
 The Windows app includes classes, semesters, archives, class deletion/recovery, AI chats, learning phases, chapters, rich math/code rendering, search, source memory, the knowledge graph, themes, portable bundles, and paired/folder sync.
 
-Text, PPTX, and searchable PDF text extraction run locally. PDFs include page citations and Windows PDF previews. PDFs up to 64 MB and 1,000 pages are accepted for Windows extraction. Scanned PDFs, images, audio, and video retain their originals but need a UTF-8 transcript or Edit transcript; Apple's OCR, video-frame extraction, and Speech implementation remain macOS-specific. No paid cloud transcription/OCR fallback exists.
+Text, PPTX, and searchable PDF text extraction run locally. PDFs include page citations and Windows PDF previews. PDFs up to 64 MB and 1,000 pages are accepted for Windows extraction. Scanned PDFs, images, audio, and video retain their originals but need a UTF-8 transcript or Add transcript; Apple's OCR, video-frame extraction, and Speech implementation remain macOS-specific. No paid cloud transcription/OCR fallback exists.
 
 Windows stores provider and pairing secrets encrypted with the current user's Windows Data Protection API (DPAPI), in `%LOCALAPPDATA%\dev.manuelr.college-companion\credentials`. Settings are in `%APPDATA%\dev.manuelr.college-companion`; learner files stay in the chosen library folder. Do not copy credential files between computers; reconnect instead.
 
