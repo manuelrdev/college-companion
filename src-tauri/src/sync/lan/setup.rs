@@ -350,10 +350,14 @@ pub(super) async fn download(
             .and_then(|value| Uuid::parse_str(value).ok())
             .ok_or_else(setup_error)?;
         let guard = ExportGuard(setup.exporting.clone());
-        let temp = tempfile::NamedTempFile::new_in(&context.cache)?;
+        // Use a private temporary directory, with a destination that does not
+        // exist. Windows cannot reliably replace an already-open temp file.
+        let temp = tempfile::Builder::new()
+            .prefix("cc-setup-")
+            .tempdir_in(&context.cache)?;
         let expected_library = context.library()?.id;
         let expected_root = context.root;
-        let path = temp.path().to_path_buf();
+        let path = temp.path().join("library.ccbundle");
         let jobs = app.state::<crate::study::jobs::Runtime>().inner().clone();
         crate::vault_maintenance(
             &app.state::<AppState>(),
@@ -384,18 +388,17 @@ pub(super) async fn download(
     }
 }
 async fn stream_archive(
-    temp: tempfile::NamedTempFile,
+    temp: tempfile::TempDir,
     session: Arc<Mutex<Session>>,
     grant_id: Uuid,
     guard: ExportGuard,
 ) -> Result<Response> {
-    // Export atomically replaces the destination, so the original temp
-    // file handle still refers to its old inode. Stat the exported path.
-    let size = tokio::fs::metadata(temp.path()).await?.len();
+    let path = temp.path().join("library.ccbundle");
+    let size = tokio::fs::metadata(&path).await?.len();
     if size > MAX_ARCHIVE {
         return Err(setup_error());
     }
-    let file = tokio::fs::File::open(temp.path()).await?;
+    let file = tokio::fs::File::open(path).await?;
     // Own the temporary file and guard until the streaming response ends or
     // disconnects, on Windows too. No exported copy is left in the vault.
     let stream = tokio_util::io::ReaderStream::new(file).map(move |chunk| {

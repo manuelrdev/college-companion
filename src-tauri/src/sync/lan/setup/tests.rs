@@ -191,13 +191,13 @@ async fn test_download(
             grant.id
         };
         state.downloads.fetch_add(1, Ordering::Relaxed);
-        let temp = tempfile::NamedTempFile::new_in(&state.context.cache)?;
+        let temp = tempfile::tempdir_in(&state.context.cache)?;
         portability::export(
             &state.context,
             portability::Scope::Library,
             None,
             &state.classes,
-            temp.path(),
+            &temp.path().join("library.ccbundle"),
         )?;
         stream_archive(
             temp,
@@ -210,7 +210,10 @@ async fn test_download(
     .await;
     match result {
         Ok(response) => response,
-        Err(error) => http_error(error).into_response(),
+        Err(error) => {
+            eprintln!("Synthetic source transfer failed: {error:?}");
+            http_error(error).into_response()
+        }
     }
 }
 
