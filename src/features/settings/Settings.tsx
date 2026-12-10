@@ -157,6 +157,11 @@ export function Settings({
                 automatically. Your library, provider keys, and settings stay in
                 place.
               </p>
+              <p className="muted">
+                No installer to download or run yourself. Choose Check update,
+                then Update &amp; restart. New changes appear here after their
+                signed GitHub release finishes building.
+              </p>
               <button
                 className="button secondary"
                 onClick={() => void check()}

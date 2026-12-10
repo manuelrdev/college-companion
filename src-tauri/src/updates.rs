@@ -263,6 +263,18 @@ fn packaged_app() -> Result<PathBuf> {
     }
 }
 
+#[cfg(any(test, target_os = "windows"))]
+fn installer_origin_argument(path: &std::path::Path) -> Result<String> {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    let path = path.to_str().ok_or_else(invalid)?;
+    // One URL-safe value, with no shell metacharacters or whitespace. The
+    // installer verifies the executable's identity before removing a copy.
+    Ok(format!(
+        "/CCPREVIOUS={}",
+        URL_SAFE_NO_PAD.encode(path.as_bytes())
+    ))
+}
+
 pub async fn check(app: &AppHandle, state: &UpdateState) -> Result<CheckResult> {
     let _busy = state.claim()?;
     packaged_app()?;
@@ -300,8 +312,16 @@ pub async fn check(app: &AppHandle, state: &UpdateState) -> Result<CheckResult> 
             "url":format!("https://api.github.com/repos/{REPO}/releases/assets/{}",asset.id), "signature":signature.trim()});
         // restore_update always enforces a cryptographically signed version as well
         // as a package signature. GitHub metadata alone cannot authorize code.
-        let update = app
-            .updater()
+        let builder = app.updater_builder().restart_after_install(true);
+        #[cfg(target_os = "windows")]
+        // Supply /R ourselves so internal installer arguments are placed before
+        // any /ARGS forwarding. They must never become persistent app arguments.
+        let builder = builder.restart_after_install(false).installer_args([
+            "/R".to_string(),
+            installer_origin_argument(&packaged_app()?)?,
+        ]);
+        let update = builder
+            .build()
             .map_err(|_| invalid())?
             .restore_update(manifest)
             .map_err(|_| invalid())?
@@ -478,4 +498,18 @@ mod tests {
         drop(busy);
         assert!(state.claim().is_ok());
     }
+}
+#[test]
+fn installer_origin_is_one_shell_safe_argument_and_preserves_unicode_paths() {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    let path = std::path::Path::new(r"C:\Users\College & Name\Ω\college-companion.exe");
+    let argument = installer_origin_argument(path).unwrap();
+    let encoded = argument.strip_prefix("/CCPREVIOUS=").unwrap();
+    assert!(encoded
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_'));
+    assert_eq!(
+        String::from_utf8(URL_SAFE_NO_PAD.decode(encoded).unwrap()).unwrap(),
+        path.to_str().unwrap()
+    );
 }

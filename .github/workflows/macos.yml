@@ -93,6 +93,12 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         run: pnpm tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Download previous signed Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download v0.8.0 --repo manuelrdev/college-companion --pattern College-Companion_x64-setup.exe --dir "$env:RUNNER_TEMP/college-companion-previous"
       - name: Install, reopen, and replace Windows app
         if: runner.os == 'Windows'
         shell: pwsh

@@ -23,6 +23,8 @@
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true },
       "nsis": {
+        "template": "windows/installer.nsi",
+        "installerHooks": "windows/hooks.nsh",
         "installMode": "currentUser",
         "displayLanguageSelector": false,
         "languages": ["English"],

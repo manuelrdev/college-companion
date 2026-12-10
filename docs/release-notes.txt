@@ -1,14 +1,13 @@
-College Companion 0.8.0 — Sync from another computer
+College Companion 0.8.1 — One Windows installation and direct app updates
 
-• New “Sync from other computer” button on the first welcome page, including Windows.
-• On your Mac, open Settings → Sync → Show setup code. Enter the full code on the new computer, select a local library folder, and choose Sync my library.
-• Copies the full saved library over your private network: documents/materials, notes/transcripts, AI chats, profile and learning preferences, school/custom themes, semesters/archives, knowledge graph, and revision/recovery history.
-• Rebuilds search on the new computer and automatically pairs both computers for future LAN sync. Incoming theme changes now apply without reopening the app.
-• Setup codes expire after five minutes, authorize one computer, and authenticate the encrypted transfer before any library data is sent. Codes can be revoked in Settings.
-• Verifies the complete library before opening it, shows transfer progress, and refuses to replace an existing destination. Interrupted copies can be retried safely.
-• macOS and Windows share the same setup flow. Both apps must be updated to v0.8.0 and remain open on the same private network. Allow local-network access if asked.
-• Provider sign-ins and machine credentials stay on each computer; reconnect your existing plan after setup. No provider request, extra subscription, paid storage, credits, or cloud billing is used for transfer.
+• The Windows installer checks both per-user and all-user registrations, including recognized NSIS/MSI installations and known portable program locations.
+• Verified older installations are uninstalled before the new app is placed in one canonical per-user folder. Recognized portable executables are retired without deleting surrounding user files.
+• Libraries, profiles, local history, settings, and DPAPI credentials remain outside program cleanup.
+• Setup refuses to terminate a running app. Finish or stop an active reply, then close the app before running an external installer.
+• Settings → Check update → Update & restart downloads and verifies the latest signed private GitHub release, replaces the old app, and restarts automatically. No installer needs to be downloaded or run manually for normal updates.
+• Source changes become app updates after the signed release workflow finishes. Private repository access still uses the existing GitHub CLI sign-in on each computer.
+• Keeps v0.8.0’s first-page Sync from other computer setup, full saved-library transfer, profile/themes, rebuilt search, and ongoing LAN pairing.
 
-Validation includes a real loopback SPAKE2 + pinned TLS transfer, wrong-code/expiry/reuse/authorization checks, profile/theme and binary-file preservation, rebuilt search, pairing credentials on both sides, interrupted-download cleanup, existing-folder protection, and the installed Windows first-page sync form.
+Windows acceptance covers upgrading the previous signed release from a custom location, removing a recognized portable copy, preserving user files/settings/device credentials, refusing unrelated executables and running-app termination, and the same passive update/restart flags used by the native updater.
 
-Setup instructions: docs/windows.md and docs/sync-setup.md in the repository.
+Existing plan-only AI restrictions remain unchanged. No billing, credits, subscriptions, or certificate purchases were added.

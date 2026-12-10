@@ -38,3 +38,11 @@ Debug apps cannot install production updates. Update acceptance uses real signed
 ## Windows
 
 Download the private release’s `College-Companion_x64-setup.exe`. It installs per-user in `%LOCALAPPDATA%\College Companion`. Settings → Check update selects only the Windows package and uses the same private GitHub CLI access and signature checks. The NSIS installer replaces that installation and restarts it, preserving learner data and DPAPI credentials outside the app directory. See [Windows setup](windows.md) for first installation, GitHub CLI sign-in, and Mac library transfer.
+
+## Windows replacement
+
+The Windows NSIS package uses a pinned Tauri 2.13.0 template with College Companion hooks. The optional maintenance/directory pages are replaced by one identity-checked preflight. It examines current-user/all-user uninstall registrations in both registry views and a bounded list of known program folders. Matching publisher and executable product metadata are required; registry command strings are never executed verbatim. NSIS uninstallers receive `/S /UPDATE` to preserve data, and MSI removal uses only a validated product GUID. Machine installations may require UAC consent. Program cleanup never recursively deletes user folders. Unregistered copies lose only their verified main executable.
+
+The native updater supplies its previous executable as one URL-safe encoded argument, so a portable copy can retire itself without a disk scan. `/P /UPDATE /R` performs passive replacement and restart. Internal origin arguments are not forwarded into the restarted app. Installers and uninstallers refuse a running app rather than force-killing it; the in-app updater first uses the existing AI maintenance gate and exits. The installed app’s GitHub authentication and signature requirements are unchanged.
+
+The Windows smoke test starts from the pinned signed v0.8.0 release in a custom location, adds a recognized portable copy and preservation sentinels, tests rejection of a foreign executable and a running app, upgrades to the new version, and exercises the native updater’s passive restart mode. It verifies one canonical executable and unchanged settings, device identity, credential bytes, and user files.
