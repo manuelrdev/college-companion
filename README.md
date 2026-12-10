@@ -6,6 +6,39 @@ A local-first AI learning companion for college students and self-learners.
 
 The planned app combines a Measure → Plan → Teach → Practice tutoring loop, a constellation of propositions and reasoning chains, source-linked course memory, and four strictly routed AI model tiers.
 
+## Downloads
+
+<p>
+  <a href="#macos-version"><kbd>🍎 macOS version</kbd></a>
+  &nbsp;
+  <a href="#windows-version"><kbd>🪟 Windows version</kbd></a>
+</p>
+
+**Sign in to GitHub before downloading.** This repository is private. Open this README in a browser signed into an account with repository access; otherwise GitHub shows **404** for the downloads. The links below always point to the latest published release.
+
+### macOS version
+
+**Apple Silicon · `.app.tar.gz` archive**
+
+**[⬇ Download the macOS app](https://github.com/manuelrdev/college-companion/releases/latest/download/College-Companion_aarch64.app.tar.gz)**
+
+- First installation: extract the archive and move **College Companion.app** to `~/Applications`.
+- Already installed: use **Settings → Check update → Update & restart** to replace the existing app in place.
+- This package is for Apple Silicon Macs. A native Intel Mac package is not included.
+
+### Windows version
+
+**Windows x64 · Intel / AMD · `.exe` installer**
+
+**[⬇ Download the Windows x64 installer](https://github.com/manuelrdev/college-companion/releases/latest/download/College-Companion_x64-setup.exe)**
+
+- Run the installer on your Windows computer. It installs for your user in `%LOCALAPPDATA%\College Companion` and replaces the same installation on subsequent updates.
+- Connect your existing AI plan in **Models & providers**. Provider sign-ins stay on each computer.
+- Import your Mac library through **Settings → Import / Export**, following the [Windows setup and library transfer guide](docs/windows.md).
+- Text, PPTX, and searchable PDFs are extracted locally. Scans, images, audio, and video need an imported or edited transcript on Windows.
+
+See [all releases](https://github.com/manuelrdev/college-companion/releases) for version history and recovery downloads, and [update instructions](docs/updates.md) for private GitHub CLI sign-in.
+
 ## Current status
 
 **v0.7.2 adds Windows to the completed macOS milestones.** Semester and Self-Study workspaces, read-only archives, and scoped search now work alongside portable class/semester/library bundles, optional paired LAN sync and an iCloud/folder catch-up bridge, school/custom themes, chapters and on-device material extraction, source-grounded Consult memory, editable propositions and reasoning chains, the interactive learning phases, rich technical rendering, and a searchable Learning Guide.
