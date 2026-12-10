@@ -52,7 +52,7 @@ export const guideTopics: Topic[] = [
     title: "Turn materials into usable evidence",
     steps: [
       "Attach notes, PDFs, slides, images, voice memos, or videos to a chapter. Your originals remain local.",
-      "PDF text and OCR, slide text, and video frame text are extracted on this Mac. Audio transcription requires macOS Speech permission and on-device language support. It never falls back to cloud transcription.",
+      "Text, PPTX, and searchable PDF extraction work locally on macOS and Windows. macOS also supports image/scanned PDF OCR, video frames, and speech transcription with permission and on-device language support. Windows uses imported transcripts for these media types. No paid cloud extraction is used.",
       "If extraction is unavailable, add a transcript or write a note. Cancel and retry controls keep the original file.",
     ],
     action: "chapters",
@@ -159,10 +159,10 @@ export const guideTopics: Topic[] = [
     tab: "both",
     title: "Keep local computers in sync",
     steps: [
-      "Keep a local working library on each Mac. In Sync settings, use the detected iCloud Drive bridge or choose Syncthing, NAS, or an external folder.",
+      "Keep a local working library on each computer. In Sync settings, use the detected iCloud Drive bridge or choose Syncthing, NAS, or an external folder.",
       "After initial full-library transfer, select the same bridge on the other computer. It catches up even when the first computer is off.",
       "Enable LAN and pair trusted computers using the expiring six-digit code. LAN and bridge use the same revision and hash checks, so transferred changes are deduplicated.",
-      "Resolve concurrent edits from the conflict banner. Local files remain usable when a bridge or peer is unavailable. Windows app delivery follows macOS stability; its iCloud folder must be kept downloaded.",
+      "Resolve concurrent edits from the conflict banner. Local files remain usable when a bridge or peer is unavailable. On Windows, keep the bridge folder downloaded using Always keep on this device.",
     ],
     action: "sync",
     label: "Open sync settings",

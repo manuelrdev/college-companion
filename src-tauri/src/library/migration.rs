@@ -69,24 +69,12 @@ fn plan_path(support: &Path, root: &Path) -> Result<PathBuf> {
     )))
 }
 fn space(root: &Path) -> Result<u64> {
-    let output = std::process::Command::new("/bin/df")
-        .arg("-Pk")
-        .arg(root)
-        .output()?;
-    if output.status.success() {
-        if let Some(value) = String::from_utf8_lossy(&output.stdout)
-            .lines()
-            .last()
-            .and_then(|l| l.split_whitespace().nth(3))
-            .and_then(|v| v.parse::<u64>().ok())
-        {
-            return Ok(value.saturating_mul(1024));
-        }
-    }
-    Err(AppError::new(
-        "space_unavailable",
-        "Free disk space could not be checked. Reopen the library and try again.",
-    ))
+    fs2::available_space(root).map_err(|_| {
+        AppError::new(
+            "space_unavailable",
+            "Free disk space could not be checked. Reopen the library and try again.",
+        )
+    })
 }
 pub fn slug(title: &str) -> String {
     let value: String = title
@@ -399,7 +387,7 @@ pub fn apply(root: &Path, support: &Path, token: Uuid) -> Result<(PathBuf, Libra
             if !destination.try_exists()? {
                 fs::create_dir_all(destination.parent().unwrap())?;
                 fs::copy(safe_join(&plan.source_root, &file.path)?, &destination)?;
-                fs::File::open(&destination)?.sync_all()?;
+                crate::storage::sync_file(&destination)?;
             }
             if write::hash(&destination)? != (file.sha256.clone(), file.size) {
                 return Err(AppError::new(

@@ -630,7 +630,7 @@ pub fn open_library(context: &Context, handle: Uuid, destination: &Path) -> Resu
         let target = safe_join(staging.path(), relative)?;
         fs::create_dir_all(target.parent().unwrap())?;
         fs::copy(source, &target)?;
-        fs::File::open(&target)?.sync_all()?;
+        crate::storage::sync_file(&target)?;
     }
     validate_records(staging.path(), &manifest.library, true)?;
     fs::create_dir_all(staging.path().join("sync"))?;
@@ -817,7 +817,7 @@ pub fn import_into(
             let object = object_folder.join(&state.sha256);
             if !object.try_exists()? {
                 fs::copy(&source, &object)?;
-                fs::File::open(object)?.sync_all()?;
+                crate::storage::sync_file(&object)?;
             }
         }
         if copy {

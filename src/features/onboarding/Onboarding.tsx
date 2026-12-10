@@ -1,3 +1,4 @@
+import { platformName } from "../../lib/platform";
 import { useState, type FormEvent } from "react";
 import {
   ArrowLeft,
@@ -164,7 +165,7 @@ export function Onboarding({
                 [
                   "Tell us a little about yours. Your companion will meet you where you are.",
                   "A few preferences to shape how you learn. You can change these anytime.",
-                  "Choose a folder on your Mac or in iCloud Drive. Your classes will live here as portable files.",
+                  "Choose a local folder on your computer. Your classes will live here as portable files.",
                 ][step]
               }
             </p>
@@ -176,7 +177,7 @@ export function Onboarding({
           )}
           {!nativeAvailable && (
             <div className="notice">
-              This is the interface preview. Open the macOS app to choose
+              This is the interface preview. Open the desktop app to choose
               folders and save your library.
             </div>
           )}
@@ -281,7 +282,7 @@ export function Onboarding({
         </form>
         <div className="setup-bottom">
           <span>COLLEGE COMPANION</span>
-          <span>macOS · Early access</span>
+          <span>{platformName} · Early access</span>
         </div>
       </main>
     </div>

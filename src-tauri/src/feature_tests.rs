@@ -472,9 +472,9 @@ fn chapter_material_memory_and_graph_keep_local_source_provenance() {
         material.sha256
     );
 }
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", target_os = "windows"))]
 #[test]
-fn native_pdfkit_extraction_retains_page_and_local_cloud_detection_works() {
+fn native_pdf_extraction_retains_page_and_local_preview_works() {
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("source.pdf");
     let content = "BT /F1 18 Tf 50 700 Td (Boolean algebra and NAND gates) Tj ET";

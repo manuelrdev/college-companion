@@ -30,6 +30,7 @@ use std::{
 use tauri::Manager;
 use uuid::Uuid;
 use zeroize::Zeroizing;
+#[cfg(target_os = "macos")]
 const SERVICE: &str = "dev.manuelr.college-companion.sync";
 const DNS: &str = "_collegecompanion._tcp.local.";
 type HmacSha256 = Hmac<Sha256>;
@@ -74,7 +75,11 @@ fn put_secret(id: Uuid, value: &str) -> Result<()> {
             "Allow College Companion to store the sync credential in Keychain.",
         )
     });
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        crate::windows_secrets::put("sync", id, value)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = (id, value);
         Err(failure())
@@ -108,7 +113,11 @@ fn secret(id: Uuid) -> Result<Zeroizing<String>> {
                 .to_string(),
         ))
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        crate::windows_secrets::get("sync", id)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = id;
         Err(failure())

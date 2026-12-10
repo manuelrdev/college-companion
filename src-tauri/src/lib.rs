@@ -14,6 +14,8 @@ pub mod themes;
 mod transfer_commands;
 mod updates;
 mod vault;
+#[cfg(target_os = "windows")]
+mod windows_secrets;
 mod workspace;
 
 use error::{AppError, Result};
@@ -242,17 +244,17 @@ async fn ai_manage(destination: String, state: State<'_, AiState>) -> Result<()>
             ))
         }
     };
-    let mut command = std::process::Command::new("/usr/bin/open");
-    if text {
-        command.arg("-t");
-    }
-    if !command.arg(target).status()?.success() {
-        return Err(AppError::new(
+    let result = if text {
+        tauri_plugin_opener::open_path(target, None::<&str>)
+    } else {
+        tauri_plugin_opener::open_url(target, None::<&str>)
+    };
+    result.map_err(|_| {
+        AppError::new(
             "open_failed",
             "The provider page or catalog could not be opened.",
-        ));
-    }
-    Ok(())
+        )
+    })
 }
 #[tauri::command]
 async fn ai_open_link(url: String) -> Result<()> {
@@ -268,17 +270,8 @@ async fn ai_open_link(url: String) -> Result<()> {
             "Only HTTPS web links without embedded credentials can be opened.",
         ));
     }
-    if !std::process::Command::new("/usr/bin/open")
-        .arg(parsed.as_str())
-        .status()?
-        .success()
-    {
-        return Err(AppError::new(
-            "open_failed",
-            "This link could not be opened.",
-        ));
-    }
-    Ok(())
+    tauri_plugin_opener::open_url(parsed.as_str(), None::<&str>)
+        .map_err(|_| AppError::new("open_failed", "This link could not be opened."))
 }
 
 async fn with_service<T: Send + 'static>(
@@ -538,29 +531,13 @@ async fn reveal_folder(
     reveal_native(path)
 }
 fn reveal_native(path: PathBuf) -> Result<()> {
-    // Only validated library/class paths can reach Finder. There is no shell command IPC.
-    #[cfg(target_os = "macos")]
-    {
-        let status = std::process::Command::new("/usr/bin/open")
-            .arg("-R")
-            .arg(path)
-            .status()?;
-        if !status.success() {
-            return Err(AppError::new(
-                "finder_unavailable",
-                "Finder could not reveal this folder.",
-            ));
-        }
-        Ok(())
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = path;
-        Err(AppError::new(
-            "unsupported_platform",
-            "This build currently supports macOS only.",
-        ))
-    }
+    // Only validated library/class paths reach the file manager. No shell IPC.
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|_| {
+        AppError::new(
+            "folder_unavailable",
+            "The file manager could not reveal this folder.",
+        )
+    })
 }
 
 pub fn run() {

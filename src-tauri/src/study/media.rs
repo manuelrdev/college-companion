@@ -1,9 +1,12 @@
-use crate::error::{AppError, Result};
+#[cfg(not(target_os = "windows"))]
+use crate::error::AppError;
+use crate::error::Result;
 use serde::Deserialize;
-use std::{
-    path::Path,
-    sync::atomic::{AtomicBool, Ordering},
-};
+#[cfg(target_os = "macos")]
+use std::sync::atomic::Ordering;
+use std::{path::Path, sync::atomic::AtomicBool};
+#[cfg(target_os = "windows")]
+mod windows;
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -105,7 +108,12 @@ pub fn extract(
         }
         Ok(value)
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "windows")]
+    {
+        let _ = (language, audio);
+        windows::extract(path, mode, page, cancel)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let _ = (path, mode, language, page, audio, cancel);
         Err(AppError::new("unsupported_platform","Native media extraction is available in the macOS release. Import a text transcript on this platform."))

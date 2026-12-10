@@ -73,7 +73,7 @@ const preview: Bootstrap = {
   classes: [],
   activeClassId: null,
   warnings: [],
-  appVersion: "0.6.3",
+  appVersion: "0.7.0",
   libraryId: null,
   semesters: [],
   activeSemesterId: null,
@@ -513,8 +513,8 @@ export default function App() {
             </button>
             <button
               className="icon-button"
-              title="Show library in Finder"
-              aria-label="Show library in Finder"
+              title="Show library in file manager"
+              aria-label="Show library in file manager"
               onClick={() => void run(() => api.revealFolder())}
             >
               <FolderOpen size={16} />
@@ -744,10 +744,10 @@ export default function App() {
             <div className="library-note">
               <ShieldCheck size={16} />
               <span>
-                At home on your Mac.
+                At home on your computer.
                 <small>
                   {aiStatus?.connections.length
-                    ? "Your library is in your chosen folder. Provider keys stay separately in Keychain."
+                    ? "Your library is in your chosen folder. Provider credentials stay separately in secure device storage."
                     : "Your library is stored in your chosen folder. Connect an AI provider when you’re ready."}
                 </small>
               </span>

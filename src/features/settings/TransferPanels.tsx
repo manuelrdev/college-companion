@@ -250,8 +250,8 @@ export function PortabilityPanel({
         </div>
       )}
       <p className="muted">
-        The archive format and filenames are portable to Windows. The Windows
-        app is planned after the macOS release is stable.
+        Transfer a class, semester, or full library between macOS and Windows.
+        Provider sign-ins stay on each computer; reconnect them after transfer.
       </p>
     </section>
   );
@@ -450,11 +450,11 @@ export function SyncPanel({
                 <div className="pairing-code">
                   <strong>{offer.code}</strong>
                   <span>
-                    Expires in {remaining}s · this Mac’s port {offer.port}
+                    Expires in {remaining}s · this computer’s port {offer.port}
                   </span>
                   <small>
-                    On the other Mac, choose this computer below or enter this
-                    Mac’s local IP followed by :{offer.port}.
+                    On the other computer, choose this computer below or enter
+                    this computer’s local IP followed by :{offer.port}.
                   </small>
                 </div>
               )}
@@ -573,7 +573,7 @@ export function SyncPanel({
                         }
                       >
                         {choice === "local"
-                          ? "Keep this Mac"
+                          ? "Keep this computer"
                           : choice === "remote"
                             ? "Use incoming"
                             : "Keep both"}
@@ -589,7 +589,7 @@ export function SyncPanel({
               <h4>{comparison.path}</h4>
               <div>
                 <section>
-                  <strong>This Mac</strong>
+                  <strong>This computer</strong>
                   <pre>{comparison.local}</pre>
                 </section>
                 <section>

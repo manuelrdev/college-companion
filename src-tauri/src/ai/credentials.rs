@@ -10,9 +10,10 @@ pub trait SecretStore: Send + Sync {
     fn delete(&self, id: Uuid) -> Result<()>;
 }
 pub struct NativeKeychain;
+#[cfg(target_os = "macos")]
 const SERVICE: &str = "dev.manuelr.college-companion.providers";
 fn keychain_error() -> AppError {
-    AppError::new("keychain_unavailable","The provider key could not be accessed in macOS Keychain. Allow access if macOS asks, or reconnect this provider.")
+    AppError::new("keychain_unavailable","The provider credential could not be accessed in the system's secure storage. Allow access if asked, or reconnect this provider.")
 }
 impl SecretStore for NativeKeychain {
     fn put(&self, id: Uuid, key: &str) -> Result<()> {
@@ -25,7 +26,11 @@ impl SecretStore for NativeKeychain {
             )
             .map_err(|_| keychain_error())
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
+        {
+            crate::windows_secrets::put("providers", id, key)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
             let _ = (id, key);
             Err(keychain_error())
@@ -48,7 +53,11 @@ impl SecretStore for NativeKeychain {
                     .to_string(),
             ))
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
+        {
+            crate::windows_secrets::get("providers", id)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
             let _ = id;
             Err(keychain_error())
@@ -63,7 +72,11 @@ impl SecretStore for NativeKeychain {
                 Err(_) => Err(keychain_error()),
             }
         }
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(target_os = "windows")]
+        {
+            crate::windows_secrets::delete("providers", id)
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         {
             let _ = id;
             Err(keychain_error())

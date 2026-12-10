@@ -105,7 +105,28 @@ pub fn atomic_json<T: Serialize>(path: &Path, value: &T, replace: bool) -> Resul
     } else {
         staging.persist_noclobber(path).map_err(|e| e.error)?;
     }
-    File::open(parent)?.sync_all()?;
+    sync_directory(parent)?;
+    Ok(())
+}
+
+// FlushFileBuffers needs a writable handle on Windows. Opening directories as
+// ordinary files is Unix-only; staged file contents are flushed on both OSes.
+pub(crate) fn sync_file(path: &Path) -> Result<()> {
+    #[cfg(windows)]
+    fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)?
+        .sync_all()?;
+    #[cfg(not(windows))]
+    File::open(path)?.sync_all()?;
+    Ok(())
+}
+fn sync_directory(path: &Path) -> Result<()> {
+    #[cfg(unix)]
+    File::open(path)?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = path;
     Ok(())
 }
 

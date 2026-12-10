@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import App from "./app/App";
 import { ThemeProvider } from "./features/themes/ThemeProvider";
 import "./styles/app.css";
+import { isWindows } from "./lib/platform";
+document.documentElement.dataset.platform = isWindows ? "windows" : "macos";
 
 class ErrorBoundary extends Component<
   { children: ReactNode },

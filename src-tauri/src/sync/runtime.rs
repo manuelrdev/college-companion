@@ -29,7 +29,11 @@ pub struct Config {
     pub device_name: String,
 }
 fn default_name() -> String {
-    "My Mac".into()
+    if cfg!(target_os = "windows") {
+        "My PC".into()
+    } else {
+        "My Mac".into()
+    }
 }
 #[derive(Debug, Clone, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
@@ -294,7 +298,7 @@ pub fn status(app: &tauri::AppHandle) -> Result<Status> {
     status.lan_port = *runtime.lan.port.lock().map_err(|_| unavailable())?;
     if !status.config.enabled {
         status.label = "Local only".into();
-        status.detail = "Sync is off. Your working library stays on this Mac.".into();
+        status.detail = "Sync is off. Your working library stays on this computer.".into();
     }
     Ok(status)
 }
@@ -335,7 +339,7 @@ pub fn start(app: tauri::AppHandle) {
                 }
                 let lan=if cfg.lan_enabled{super::lan::exchange(&app,&ctx).await?}else{false};
                 if changed{super::wake();}
-                let (label,detail)=if cfg.bridge_path.is_some(){(if cfg.bridge_path==default_bridge(){"Synced · Local + iCloud"}else{"Synced · Local + bridge"},"All available bridge batches verified. iCloud upload/download runs through Finder; this app cannot confirm Apple’s server status.")}
+                let (label,detail)=if cfg.bridge_path.is_some(){(if cfg.bridge_path==default_bridge(){"Synced · Local + iCloud"}else{"Synced · Local + bridge"},"All available bridge batches verified. iCloud upload/download runs through its desktop client; this app cannot confirm Apple’s server status.")}
                     else if lan{("LAN Peer · Synced","The paired computer and this working library exchanged verified revisions.")}
                     else{("Offline · Changes queued","Waiting for a paired computer or an available bridge. Changes remain saved locally.")};
                 set_status(&app,label,detail.into(),true);Ok::<_,AppError>(())

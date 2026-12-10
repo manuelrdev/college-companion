@@ -4612,3 +4612,8 @@ button:focus-visible {
   background: color-mix(in srgb, var(--bg-elevated) 45%, var(--bg-canvas));
   border-width: 2px;
 }
+
+/* Windows uses a native title bar; macOS reserves room for traffic lights. */
+:root[data-platform="windows"] .sidebar-titlebar {
+  height: 24px;
+}

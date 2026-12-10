@@ -178,7 +178,7 @@ export function ProviderHub({
           <p className="hub-caption">
             {status.planOnly
               ? "API keys use separate provider billing and are disabled in plan-only mode. Existing keys are preserved."
-              : "Connect your account with an API key. Keys stay in macOS Keychain; connection checks send no course content."}
+              : "Connect your account with an API key. Keys stay in secure device storage; connection checks send no course content."}
           </p>
           <div className="provider-list">
             {status.connections

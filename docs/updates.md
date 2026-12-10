@@ -12,7 +12,7 @@ The canonical app is `~/Applications/College Companion.app`. Libraries, profile/
 
 1. Run `pnpm release:version patch` or `minor`, and edit `docs/release-notes.txt`.
 2. Run frontend/native checks, commit, and push to main.
-3. After validation succeeds, `.github/workflows/macos.yml` builds the Apple Silicon app, signs its updater archive using the Actions secret, uploads both archive and signature to a draft release, then publishes the complete release as latest. Existing version tags are not overwritten.
+3. After validation succeeds on macOS and Windows, `.github/workflows/macos.yml` builds the Apple Silicon app and Windows x64 installer, signs both using the Actions secret, uploads both packages, their signatures, and a combined manifest to a draft release, then publishes the complete release as latest. Existing version tags are not overwritten.
 4. Verify the workflow and release assets. Installed apps can then receive the update through Settings.
 
 The private signing key is stored at `~/.tauri/college-companion.key` on the development Mac and in GitHub's encrypted `TAURI_SIGNING_PRIVATE_KEY` Actions secret. It must never be printed, committed, or included in a release. Preserve it for future releases. The verification public key is bundled in `tauri.conf.json`. This updater signature is separate from Apple Developer ID/notarization; current local/private builds retain ad-hoc Apple signatures.
@@ -34,3 +34,7 @@ pnpm tauri build --debug --bundles app --config '{"bundle":{"createUpdaterArtifa
 ```
 
 Debug apps cannot install production updates. Update acceptance uses real signed release packages and the installed production app.
+
+## Windows
+
+Download the private release’s `College-Companion_x64-setup.exe`. It installs per-user in `%LOCALAPPDATA%\College Companion`. Settings → Check update selects only the Windows package and uses the same private GitHub CLI access and signature checks. The NSIS installer replaces that installation and restarts it, preserving learner data and DPAPI credentials outside the app directory. See [Windows setup](windows.md) for first installation, GitHub CLI sign-in, and Mac library transfer.

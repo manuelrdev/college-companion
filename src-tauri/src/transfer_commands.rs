@@ -206,7 +206,7 @@ pub struct Comparison {
 pub async fn sync_compare(id: Uuid, state: State<'_, AppState>) -> Result<Comparison> {
     with_service(&state,move|s|{
         let context=s.local_context()?;let conflict=sync::engine::conflicts(&context)?.into_iter().find(|c|c.id==id).ok_or_else(||AppError::new("conflict_missing","This conflict is no longer pending."))?;
-        fn text(path:&std::path::Path)->Result<(String,bool)>{use std::io::Read;let mut bytes=vec![];std::fs::File::open(path)?.take(100001).read_to_end(&mut bytes)?;if bytes.len()>100000{return Ok(("This file is too large for inline comparison. Both originals remain in the library and recovery folder.".into(),true));}match String::from_utf8(bytes){Ok(s)=>Ok((s,false)),Err(_)=>Ok(("Binary material: compare the original and its recovery copy in Finder.".into(),true))}}
+        fn text(path:&std::path::Path)->Result<(String,bool)>{use std::io::Read;let mut bytes=vec![];std::fs::File::open(path)?.take(100001).read_to_end(&mut bytes)?;if bytes.len()>100000{return Ok(("This file is too large for inline comparison. Both originals remain in the library and recovery folder.".into(),true));}match String::from_utf8(bytes){Ok(s)=>Ok((s,false)),Err(_)=>Ok(("Binary material: compare the original and its recovery copy in the file manager.".into(),true))}}
         let local_path=crate::storage::safe_join(&context.root,&conflict.path)?;
         let (local,a)=if conflict.local.tombstone{("Deleted locally".into(),false)}else{text(&local_path)?};
         let (remote,b)=if let Some(path)=conflict.copy_path{text(&crate::storage::safe_join(&context.root,&path)?)?}else{("Deleted on the other computer".into(),false)};

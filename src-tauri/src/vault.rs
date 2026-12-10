@@ -217,7 +217,11 @@ impl VaultService {
                 &Device {
                     schema_version: 1,
                     id: settings.device_id,
-                    name: "My Mac".into(),
+                    name: if cfg!(target_os = "windows") {
+                        "My PC".into()
+                    } else {
+                        "My Mac".into()
+                    },
                 },
                 false,
             )?;
@@ -1097,7 +1101,7 @@ impl VaultService {
                 let target = safe_join(&staging, &file.path)?;
                 fs::create_dir_all(target.parent().unwrap())?;
                 fs::copy(safe_join(&path, &file.path)?, &target)?;
-                fs::File::open(&target)?.sync_all()?;
+                crate::storage::sync_file(&target)?;
                 if library::write::hash(&target)? != (file.sha256, file.size) {
                     return Err(AppError::new(
                         "import_changed",

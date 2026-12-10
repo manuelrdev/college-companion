@@ -618,7 +618,7 @@ pub fn apply(context: &Context, incoming: &Snapshot, available: &Path) -> Result
                     let target = safe_join(&context.root, &relative)?;
                     fs::create_dir_all(target.parent().unwrap())?;
                     fs::copy(object_path(available, &remote.sha256)?, &target)?;
-                    fs::File::open(&target)?.sync_all()?;
+                    crate::storage::sync_file(&target)?;
                     Some(relative)
                 } else {
                     None
@@ -795,7 +795,7 @@ fn preserve_deleted(context: &Context, path: &str, state: &FileState) -> Result<
     let id = Uuid::new_v4();
     let backup = folder.join(format!("{id}.data"));
     fs::copy(safe_join(&context.root, path)?, &backup)?;
-    fs::File::open(&backup)?.sync_all()?;
+    crate::storage::sync_file(&backup)?;
     atomic_json(
         &folder.join(format!("{id}.json")),
         &Deleted {

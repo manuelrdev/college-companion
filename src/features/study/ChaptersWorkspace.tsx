@@ -12,6 +12,7 @@ import {
 import { Modal } from "../../components/Modal";
 import { studyApi } from "../../lib/study";
 import { errorMessage } from "../../lib/ipc";
+import { isWindows } from "../../lib/platform";
 import type { ClassSummary } from "../../lib/contracts";
 import type { Citation, Chapter, Material } from "../../lib/study-contracts";
 import type { Session } from "../../lib/ai";
@@ -59,7 +60,7 @@ export function ChaptersWorkspace({
   const [text, setText] = useState("");
   const [target, setTarget] = useState<Material | null>(null);
   const [language, setLanguage] = useState("en-US");
-  const [transcribe, setTranscribe] = useState(true);
+  const [transcribe, setTranscribe] = useState(!isWindows);
   const chapter = state.data.chapters.find((c) => c.id === selected);
   const materials = state.data.materials.filter(
     (m) => m.chapterId === selected,
@@ -208,7 +209,7 @@ export function ChaptersWorkspace({
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
-              disabled={busy}
+              disabled={busy || isWindows}
             >
               {[
                 ["en-US", "English"],
@@ -229,14 +230,16 @@ export function ChaptersWorkspace({
               type="checkbox"
               checked={transcribe}
               onChange={(e) => setTranscribe(e.target.checked)}
+              disabled={isWindows}
             />
             On-device transcription
           </label>
         </div>
         <p className="local-extraction-note">
-          Extraction runs on this Mac. Speech needs macOS permission and
-          on-device language support. Only excerpts you ask about go to your
-          selected AI plan.
+          {isWindows
+            ? "Text, PPTX, and searchable PDF extraction run on this PC. For scans, images, audio, and video, add a text transcript. Automatic OCR and speech extraction are available on macOS."
+            : "Extraction runs on this Mac. Speech needs macOS permission and on-device language support."}{" "}
+          Only excerpts you ask about go to your selected AI plan.
         </p>
         {state.loading && (
           <p role="status">

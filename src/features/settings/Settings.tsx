@@ -12,6 +12,7 @@ import type { Bootstrap } from "../../lib/contracts";
 import { AppearancePanel } from "../themes/AppearancePanel";
 import { Modal } from "../../components/Modal";
 import { errorMessage, nativeAvailable } from "../../lib/ipc";
+import { platformName } from "../../lib/platform";
 import {
   updateApi,
   type UpdateProgress,
@@ -141,7 +142,7 @@ export function Settings({
             <div className="settings-version">
               <span className="section-kicker">COLLEGE COMPANION</span>
               <strong>Version {version}</strong>
-              <span>macOS</span>
+              <span>{platformName}</span>
             </div>
             <div className="settings-update-card">
               <div className="settings-update-heading">
@@ -170,7 +171,7 @@ export function Settings({
               </button>
               {!nativeAvailable && (
                 <p className="muted">
-                  Open the installed macOS app to check for updates.
+                  Open the installed desktop app to check for updates.
                 </p>
               )}
               {result && !result.available && (

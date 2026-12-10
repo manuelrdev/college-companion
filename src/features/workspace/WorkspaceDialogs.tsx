@@ -236,7 +236,7 @@ export function ProfileDialog({
             type="button"
             className="icon-button"
             onClick={onReveal}
-            aria-label="Show library in Finder"
+            aria-label="Show library in file manager"
           >
             <ArrowRight size={16} />
           </button>

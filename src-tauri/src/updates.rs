@@ -6,7 +6,7 @@ use chrono::Utc;
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::Stdio,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -105,8 +105,23 @@ fn invalid() -> AppError {
 }
 
 fn gh_path() -> Result<PathBuf> {
-    ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"].iter()
-        .map(PathBuf::from).find(|p| p.is_file()).ok_or_else(|| error("github_sign_in", "GitHub CLI is needed for this private repository. Install it and run gh auth login, then check again."))
+    #[cfg(target_os = "macos")]
+    let candidates: Vec<PathBuf> = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
+        .iter()
+        .map(PathBuf::from)
+        .collect();
+    #[cfg(target_os = "windows")]
+    let candidates: Vec<PathBuf> = [
+        std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("GitHub CLI/gh.exe")),
+        std::env::var_os("LOCALAPPDATA")
+            .map(|p| PathBuf::from(p).join("Programs/GitHub CLI/gh.exe")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let candidates: Vec<PathBuf> = vec![];
+    candidates.into_iter().find(|p| p.is_file()).ok_or_else(|| error("github_sign_in", "GitHub CLI is needed for this private repository. Install it from cli.github.com, run gh auth login with the GitHub account that can access College Companion, then check again."))
 }
 // GitHub CLI uses its existing OS credential store. The app never reads or embeds
 // a GitHub token. Only fixed API paths in this repository can reach this helper.
@@ -116,6 +131,8 @@ async fn github(
     progress: Option<(&Channel<Progress>, u64)>,
 ) -> Result<Vec<u8>> {
     let mut command = Command::new(gh_path()?);
+    #[cfg(target_os = "windows")]
+    command.creation_flags(0x08000000); // CREATE_NO_WINDOW; never flash a console.
     let accept = if path.starts_with(&format!("repos/{REPO}/releases/assets/")) {
         "Accept: application/octet-stream"
     } else {
@@ -176,16 +193,17 @@ async fn github(
     })?
 }
 fn platform_asset() -> Result<String> {
-    if std::env::consts::OS != "macos" {
-        return Err(error(
+    asset_for(std::env::consts::OS, std::env::consts::ARCH)
+}
+fn asset_for(os: &str, arch: &str) -> Result<String> {
+    match (os, arch) {
+        ("macos", "aarch64" | "x86_64") => Ok(format!("College-Companion_{arch}.app.tar.gz")),
+        ("windows", "x86_64") => Ok("College-Companion_x64-setup.exe".into()),
+        _ => Err(error(
             "unsupported_platform",
-            "App updates currently support macOS only.",
-        ));
+            "No update package is available for this operating system and architecture.",
+        )),
     }
-    Ok(format!(
-        "College-Companion_{}.app.tar.gz",
-        std::env::consts::ARCH
-    ))
 }
 fn select_release(
     release: &Release,
@@ -217,15 +235,32 @@ fn select_release(
 }
 fn packaged_app() -> Result<PathBuf> {
     let executable = std::env::current_exe()?;
-    let bundle = executable
-        .parent()
-        .and_then(Path::parent)
-        .and_then(Path::parent)
-        .ok_or_else(invalid)?;
-    if cfg!(debug_assertions) || bundle.extension().is_none_or(|e| e != "app") {
-        return Err(error("update_development", "Check update is available in the installed macOS app. Development builds are updated from source."));
+    if cfg!(debug_assertions) {
+        return Err(error("update_development", "Check update is available in the installed app. Development builds are updated from source."));
     }
-    Ok(bundle.to_owned())
+    #[cfg(target_os = "windows")]
+    {
+        if executable
+            .file_name()
+            .is_some_and(|n| n == "college-companion.exe")
+        {
+            Ok(executable)
+        } else {
+            Err(invalid())
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let bundle = executable
+            .parent()
+            .and_then(std::path::Path::parent)
+            .and_then(std::path::Path::parent)
+            .ok_or_else(invalid)?;
+        if bundle.extension().is_none_or(|e| e != "app") {
+            return Err(error("update_development", "Check update is available in the installed app. Development builds are updated from source."));
+        }
+        Ok(bundle.to_owned())
+    }
 }
 
 pub async fn check(app: &AppHandle, state: &UpdateState) -> Result<CheckResult> {
@@ -331,7 +366,7 @@ pub async fn install(
         total: pending.asset.size,
     });
     tauri::async_runtime::spawn_blocking(move || pending.update.install(bytes))
-        .await.map_err(|_| unavailable())?.map_err(|_| error("update_install", "The update could not replace the app. Close other copies and retry from a writable Applications folder. Your library and settings are preserved."))?;
+        .await.map_err(|_| unavailable())?.map_err(|_| error("update_install", "The update could not replace the app. Close other copies and retry from a writable app installation folder. Your library and settings are preserved."))?;
     let _ = channel.send(Progress {
         stage: "restarting",
         downloaded: 0,
@@ -343,6 +378,45 @@ pub async fn install(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn selects_only_the_matching_platform_installer() {
+        assert_eq!(
+            asset_for("windows", "x86_64").unwrap(),
+            "College-Companion_x64-setup.exe"
+        );
+        assert_eq!(
+            asset_for("macos", "aarch64").unwrap(),
+            "College-Companion_aarch64.app.tar.gz"
+        );
+        assert!(asset_for("windows", "aarch64").is_err());
+        assert!(asset_for("linux", "x86_64").is_err());
+        let mut release = release();
+        release.assets = vec![
+            Asset {
+                id: 3,
+                name: "College-Companion_x64-setup.exe".into(),
+                size: 1000,
+            },
+            Asset {
+                id: 4,
+                name: "College-Companion_x64-setup.exe.sig".into(),
+                size: 400,
+            },
+        ];
+        assert!(select_release(
+            &release,
+            &Version::parse("0.3.0").unwrap(),
+            &asset_for("windows", "x86_64").unwrap()
+        )
+        .unwrap()
+        .is_some());
+        assert!(select_release(
+            &release,
+            &Version::parse("0.3.0").unwrap(),
+            &asset_for("macos", "aarch64").unwrap()
+        )
+        .is_err());
+    }
     #[test]
     fn shipped_configuration_enables_signed_restore_with_a_real_endpoint() {
         let config: serde_json::Value =

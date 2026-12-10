@@ -359,14 +359,7 @@ async fn callback(
     tokio::select! {_ = cancel.cancelled()=>Err(denied()),result=tokio::time::timeout(Duration::from_secs(300),operation)=>result.map_err(|_|AppError::new("oauth_timeout","Authorization timed out. Click Connect to start again."))?}
 }
 fn open_browser(url: &Url) -> Result<()> {
-    if !std::process::Command::new("/usr/bin/open")
-        .arg(url.as_str())
-        .status()?
-        .success()
-    {
-        return Err(auth_error());
-    }
-    Ok(())
+    tauri_plugin_opener::open_url(url.as_str(), None::<&str>).map_err(|_| auth_error())
 }
 async fn browser_sign_in(
     service: &SharedAi,

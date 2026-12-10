@@ -461,7 +461,7 @@ export function SemesterArchive({
               </button>
               <button
                 className="icon-button"
-                aria-label={"Reveal " + s.label + " in Finder"}
+                aria-label={"Reveal " + s.label + " in file manager"}
                 disabled={busy}
                 onClick={() => onReveal(s.id)}
               >
@@ -552,7 +552,9 @@ export function SearchWorkspace({
           <h1>
             Search<span className="heading-period">.</span>
           </h1>
-          <p>Find notes and saved conversations. Search stays on this Mac.</p>
+          <p>
+            Find notes and saved conversations. Search stays on this computer.
+          </p>
         </div>
       </div>
       <label className="search-box library-search">
@@ -611,7 +613,7 @@ export function SearchWorkspace({
             </button>
             <button
               className="icon-button"
-              aria-label={"Reveal " + hit.title + " in Finder"}
+              aria-label={"Reveal " + hit.title + " in file manager"}
               onClick={() => onReveal(hit)}
             >
               <FolderOpen size={15} />

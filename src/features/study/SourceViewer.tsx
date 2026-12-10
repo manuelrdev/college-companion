@@ -63,7 +63,7 @@ export function SourceViewer({
           }
         >
           <FolderOpen size={14} />
-          Show in Finder
+          Show in file manager
         </button>
       </div>
       {!value && !error && (
