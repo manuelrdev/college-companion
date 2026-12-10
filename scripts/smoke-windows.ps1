@@ -7,7 +7,10 @@ if ($installers.Count -ne 1) { throw 'Expected exactly one Windows installer.' }
 $directory = Join-Path $env:LOCALAPPDATA 'College Companion'
 $executable = Join-Path $directory 'college-companion.exe'
 function Install-App([string]$Arguments = '/S') {
-  $installer = Start-Process $installers[0].FullName -ArgumentList $Arguments -PassThru -Wait
+  # Start-Process -Wait also waits for descendants, including the app that /R
+  # correctly restarts. Wait for the installer itself, with a bounded deadline.
+  $installer = Start-Process $installers[0].FullName -ArgumentList $Arguments -PassThru
+  if (!$installer.WaitForExit(180000)) { throw 'Installer did not finish within three minutes.' }
   if ($installer.ExitCode -ne 0) { throw "Installer failed: $($installer.ExitCode)" }
   if (!(Test-Path $executable)) { throw 'The canonical app was not installed.' }
   $installed = (Get-Item $executable).VersionInfo.ProductVersion
