@@ -8,6 +8,7 @@ import {
   HardDrive,
   ShieldCheck,
   Sparkles,
+  Laptop,
 } from "lucide-react";
 import { Brand, Constellation } from "../../components/Brand";
 import {
@@ -20,6 +21,7 @@ import {
 } from "../../lib/contracts";
 import { api, errorMessage, nativeAvailable } from "../../lib/ipc";
 import { ProfileFields } from "./ProfileFields";
+import { SyncSetup } from "./SyncSetup";
 
 const draftKey = "college-companion-onboarding-v1";
 function readDraft(): ProfileInput {
@@ -41,6 +43,7 @@ export function Onboarding({
   warnings: string[];
 }) {
   const [step, setStep] = useState(0);
+  const [syncSetup, setSyncSetup] = useState(false);
   const [input, setInput] = useState<ProfileInput>(readDraft);
   const [root, setRoot] = useState<RootSelection | null>(null);
   const [busy, setBusy] = useState(false);
@@ -122,164 +125,201 @@ export function Onboarding({
         <div className="setup-top" data-tauri-drag-region>
           <span>YOUR FIRST CHAPTER</span>
           <span>
-            0{step + 1} <span className="muted">/ 03</span>
+            {syncSetup ? (
+              "SYNC SETUP"
+            ) : (
+              <>
+                0{step + 1} <span className="muted">/ 03</span>
+              </>
+            )}
           </span>
         </div>
-        <form className="setup-form" onSubmit={submit}>
-          <div className="step-track">
-            {["About you", "Your rhythm", "Your library"].map(
-              (label, index) => (
-                <div
-                  key={label}
-                  className={
-                    index === step ? "current" : index < step ? "done" : ""
-                  }
-                >
-                  <span>{index < step ? <Check size={12} /> : index + 1}</span>
-                  {label}
-                </div>
-              ),
-            )}
-          </div>
-          <div className="setup-copy">
-            <span className="section-kicker">
-              {
-                [
-                  "LET’S GET ACQUAINTED",
-                  "MAKE IT FEEL LIKE YOU",
-                  "A HOME FOR YOUR KNOWLEDGE",
-                ][step]
-              }
-            </span>
-            <h2>
-              {
-                [
-                  "Every learner has a story.",
-                  "Find your learning rhythm.",
-                  "Your library. Your folder.",
-                ][step]
-              }
-            </h2>
-            <p>
-              {
-                [
-                  "Tell us a little about yours. Your companion will meet you where you are.",
-                  "A few preferences to shape how you learn. You can change these anytime.",
-                  "Choose a local folder on your computer. Your classes will live here as portable files.",
-                ][step]
-              }
-            </p>
-          </div>
-          {warnings.length > 0 && (
-            <div className="notice warning" role="status">
-              {warnings.join(" ")}
-            </div>
-          )}
-          {!nativeAvailable && (
-            <div className="notice">
-              This is the interface preview. Open the desktop app to choose
-              folders and save your library.
-            </div>
-          )}
-          {step < 2 ? (
-            <ProfileFields
-              value={input}
-              onChange={change}
-              preferences={step === 1}
-            />
-          ) : (
-            <div className="folder-step">
+        {syncSetup ? (
+          <SyncSetup
+            onComplete={onComplete}
+            onBack={() => setSyncSetup(false)}
+          />
+        ) : (
+          <form className="setup-form" onSubmit={submit}>
+            {step === 0 && (
               <button
                 type="button"
-                className={`folder-picker ${root ? "selected" : ""}`}
-                onClick={chooseFolder}
-                disabled={busy || !nativeAvailable}
+                className="sync-welcome-option"
+                disabled={!nativeAvailable}
+                onClick={() => setSyncSetup(true)}
               >
-                <span className="folder-icon">
-                  <FolderOpen size={25} />
+                <Laptop size={24} />
+                <span>
+                  <strong>Sync from other computer</strong>
+                  <small>
+                    Already use College Companion? Bring your library from your
+                    MacBook.
+                  </small>
                 </span>
-                <strong>
-                  {root ? "Library folder selected" : "Choose a library folder"}
-                </strong>
-                <span className="folder-path">
-                  {root?.displayPath ?? "Local folder or iCloud Drive"}
-                </span>
-                <span className="text-link">
-                  {root ? "Choose another folder" : "Browse folders"}{" "}
-                  <ArrowRight size={14} />
-                </span>
+                <ArrowRight size={18} />
               </button>
-              {root?.existingProfile && (
-                <div className="notice">
-                  <Check size={16} />
-                  <span>
-                    Existing library found for{" "}
-                    <strong>{root.existingProfile.name}</strong>. Opening it
-                    will preserve their profile and classes.
-                  </span>
-                </div>
+            )}
+            <div className="step-track">
+              {["About you", "Your rhythm", "Your library"].map(
+                (label, index) => (
+                  <div
+                    key={label}
+                    className={
+                      index === step ? "current" : index < step ? "done" : ""
+                    }
+                  >
+                    <span>
+                      {index < step ? <Check size={12} /> : index + 1}
+                    </span>
+                    {label}
+                  </div>
+                ),
               )}
-              <div className="storage-notes">
-                <div>
-                  <HardDrive size={17} />
-                  <span>
-                    <strong>Always yours</strong>
-                    <small>Readable files in a folder you control.</small>
+            </div>
+            <div className="setup-copy">
+              <span className="section-kicker">
+                {
+                  [
+                    "LET’S GET ACQUAINTED",
+                    "MAKE IT FEEL LIKE YOU",
+                    "A HOME FOR YOUR KNOWLEDGE",
+                  ][step]
+                }
+              </span>
+              <h2>
+                {
+                  [
+                    "Every learner has a story.",
+                    "Find your learning rhythm.",
+                    "Your library. Your folder.",
+                  ][step]
+                }
+              </h2>
+              <p>
+                {
+                  [
+                    "Tell us a little about yours. Your companion will meet you where you are.",
+                    "A few preferences to shape how you learn. You can change these anytime.",
+                    "Choose a local folder on your computer. Your classes will live here as portable files.",
+                  ][step]
+                }
+              </p>
+            </div>
+            {warnings.length > 0 && (
+              <div className="notice warning" role="status">
+                {warnings.join(" ")}
+              </div>
+            )}
+            {!nativeAvailable && (
+              <div className="notice">
+                This is the interface preview. Open the desktop app to choose
+                folders and save your library.
+              </div>
+            )}
+            {step < 2 ? (
+              <ProfileFields
+                value={input}
+                onChange={change}
+                preferences={step === 1}
+              />
+            ) : (
+              <div className="folder-step">
+                <button
+                  type="button"
+                  className={`folder-picker ${root ? "selected" : ""}`}
+                  onClick={chooseFolder}
+                  disabled={busy || !nativeAvailable}
+                >
+                  <span className="folder-icon">
+                    <FolderOpen size={25} />
                   </span>
-                </div>
-                <div>
-                  <ShieldCheck size={17} />
-                  <span>
-                    <strong>Private by default</strong>
-                    <small>No account or AI connection needed to begin.</small>
+                  <strong>
+                    {root
+                      ? "Library folder selected"
+                      : "Choose a library folder"}
+                  </strong>
+                  <span className="folder-path">
+                    {root?.displayPath ?? "Local folder or iCloud Drive"}
                   </span>
+                  <span className="text-link">
+                    {root ? "Choose another folder" : "Browse folders"}{" "}
+                    <ArrowRight size={14} />
+                  </span>
+                </button>
+                {root?.existingProfile && (
+                  <div className="notice">
+                    <Check size={16} />
+                    <span>
+                      Existing library found for{" "}
+                      <strong>{root.existingProfile.name}</strong>. Opening it
+                      will preserve their profile and classes.
+                    </span>
+                  </div>
+                )}
+                <div className="storage-notes">
+                  <div>
+                    <HardDrive size={17} />
+                    <span>
+                      <strong>Always yours</strong>
+                      <small>Readable files in a folder you control.</small>
+                    </span>
+                  </div>
+                  <div>
+                    <ShieldCheck size={17} />
+                    <span>
+                      <strong>Private by default</strong>
+                      <small>
+                        No account or AI connection needed to begin.
+                      </small>
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-          {error && (
-            <div className="notice error" role="alert">
-              {error}
-            </div>
-          )}
-          <div className="setup-actions">
-            {step > 0 ? (
-              <button
-                className="button ghost"
-                type="button"
-                onClick={() => {
-                  setStep(step - 1);
-                  setError("");
-                }}
-                disabled={busy}
-              >
-                <ArrowLeft size={16} /> Back
-              </button>
-            ) : (
-              <span />
             )}
-            <button
-              className="button primary"
-              type="submit"
-              disabled={busy || (step === 2 && (!root || !nativeAvailable))}
-            >
-              {busy
-                ? "Opening your library…"
-                : step === 2
-                  ? root?.existingProfile
-                    ? "Open existing library"
-                    : "Create my library"
-                  : "Continue"}
-              <ArrowRight size={16} />
-            </button>
-          </div>
-          <div className="setup-footnote">
-            <Sparkles size={13} />
-            {step === 2
-              ? "AI providers and models come next. No API calls are made during setup."
-              : "A little context today. A more personal learning experience tomorrow."}
-          </div>
-        </form>
+            {error && (
+              <div className="notice error" role="alert">
+                {error}
+              </div>
+            )}
+            <div className="setup-actions">
+              {step > 0 ? (
+                <button
+                  className="button ghost"
+                  type="button"
+                  onClick={() => {
+                    setStep(step - 1);
+                    setError("");
+                  }}
+                  disabled={busy}
+                >
+                  <ArrowLeft size={16} /> Back
+                </button>
+              ) : (
+                <span />
+              )}
+              <button
+                className="button primary"
+                type="submit"
+                disabled={busy || (step === 2 && (!root || !nativeAvailable))}
+              >
+                {busy
+                  ? "Opening your library…"
+                  : step === 2
+                    ? root?.existingProfile
+                      ? "Open existing library"
+                      : "Create my library"
+                    : "Continue"}
+                <ArrowRight size={16} />
+              </button>
+            </div>
+            <div className="setup-footnote">
+              <Sparkles size={13} />
+              {step === 2
+                ? "AI providers and models come next. No API calls are made during setup."
+                : "A little context today. A more personal learning experience tomorrow."}
+            </div>
+          </form>
+        )}
         <div className="setup-bottom">
           <span>COLLEGE COMPANION</span>
           <span>{platformName} · Early access</span>

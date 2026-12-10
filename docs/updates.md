@@ -1,8 +1,8 @@
-# Manual macOS app updates
+# Manual desktop app updates
 
 Open **Settings → Check update**. The app reads the latest published stable release of `manuelrdev/college-companion`, compares versions, and shows release notes and package size. **Update & restart** downloads, verifies, replaces the previous app bundle, and restarts. Checking never installs automatically; there is no background polling.
 
-The repository stays private. The native app uses GitHub CLI from a standard Homebrew installation and its existing GitHub sign-in; tokens do not pass through the webview or get copied into app configuration. If access is unavailable, sign in using `gh auth login` and retry. Requests are restricted to this repository's release API. Metadata and packages are bounded in size and time. Only the Apple Silicon macOS package is currently published.
+The repository stays private. The native app uses GitHub CLI from a standard Homebrew installation on Mac or its normal Windows installation, with the existing GitHub sign-in; tokens do not pass through the webview or get copied into app configuration. If access is unavailable, sign in using `gh auth login` and retry. Requests are restricted to this repository's release API. Metadata and packages are bounded in size and time. Apple Silicon macOS and Windows x64 packages are published together.
 
 The updater requires a valid package signature and a signed version matching the release metadata. It rejects missing assets, prereleases, downgrades, duplicate assets, oversized packages, invalid signatures, and incomplete downloads. A failed check/download leaves the current app installed. The Tauri updater stages replacement and preserves the old bundle if rollback is needed; on success temporary backups are removed. Updates wait for active AI work to finish and prevent new paid dispatch while installing.
 

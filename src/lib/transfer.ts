@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { z } from "zod";
 import { bootstrapSchema } from "./contracts";
 const configSchema = z.object({
@@ -56,7 +56,44 @@ const inspectionSchema = z.object({
   canOpenLibrary: z.boolean(),
 });
 export type Inspection = z.infer<typeof inspectionSchema>;
+const setupProgressSchema = z.object({
+  stage: z.enum([
+    "connecting",
+    "preparing",
+    "downloading",
+    "verifying",
+    "opening",
+    "pairing",
+  ]),
+  received: z.number(),
+  total: z.number().nullable(),
+});
+export type SetupProgress = z.infer<typeof setupProgressSchema>;
 export const transferApi = {
+  setupOffer: async () =>
+    z
+      .object({
+        codes: z.string().array().min(1),
+        expiresInSeconds: z.number(),
+      })
+      .parse(await invoke("sync_setup_offer")),
+  setupRevoke: async () => {
+    await invoke("sync_setup_revoke");
+  },
+  setupReceive: async (
+    code: string,
+    handle: string,
+    onProgress: (event: SetupProgress) => void,
+  ) => {
+    const channel = new Channel<unknown>();
+    channel.onmessage = (event) => {
+      const parsed = setupProgressSchema.safeParse(event);
+      if (parsed.success) onProgress(parsed.data);
+    };
+    return bootstrapSchema.parse(
+      await invoke("sync_setup_receive", { code, handle, onEvent: channel }),
+    );
+  },
   export: async (
     scope: "class" | "semester" | "library",
     id: string | null = null,

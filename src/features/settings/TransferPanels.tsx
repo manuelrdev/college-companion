@@ -9,6 +9,7 @@ import {
 import { errorMessage, nativeAvailable } from "../../lib/ipc";
 import type { Bootstrap } from "../../lib/contracts";
 import { listen } from "@tauri-apps/api/event";
+import { SyncSetupSource } from "./SyncSetupSource";
 
 export function useSyncStatus() {
   const [status, setStatus] = useState<SyncStatus | null>(null);
@@ -328,6 +329,18 @@ export function SyncPanel({
         </div>
       ) : (
         <>
+          <SyncSetupSource
+            disabled={busy}
+            onBusy={(value) => {
+              setBusy(value);
+              onBusy(value);
+            }}
+            onConfigured={async () => {
+              const next = await transferApi.status();
+              setStatus(next);
+              setDraft(next.config);
+            }}
+          />
           <div className="feature-card form-fields">
             <label>
               Computer name
@@ -426,8 +439,8 @@ export function SyncPanel({
                 <Link size={17} /> Pair another computer
               </h4>
               <p>
-                First import a full-library bundle on the other computer. Both
-                computers must show the same library ID:{" "}
+                Already have this library on both computers? Pair them here.
+                Both computers must show the same library ID:{" "}
                 <code>{status.libraryId}</code>.
               </p>
               <button
@@ -632,9 +645,9 @@ export function SyncPanel({
         </div>
       )}
       <p className="muted">
-        Windows setup later: keep the bridge downloaded with File Explorer →
-        Always keep on this device. Missing cloud placeholders are never treated
-        as deletions.
+        On Windows, keep the bridge downloaded with File Explorer → Always keep
+        on this device. Missing cloud placeholders are never treated as
+        deletions.
       </p>
     </section>
   );

@@ -73,7 +73,7 @@ const preview: Bootstrap = {
   classes: [],
   activeClassId: null,
   warnings: [],
-  appVersion: "0.7.2",
+  appVersion: "0.8.0",
   libraryId: null,
   semesters: [],
   activeSemesterId: null,

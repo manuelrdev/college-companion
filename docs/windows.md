@@ -7,7 +7,7 @@ College Companion v0.7.2 adds a native Windows x64 installer for Intel/AMD PCs. 
 1. Sign in to GitHub with the account that can access `manuelrdev/college-companion`.
 2. Open the latest private [release](https://github.com/manuelrdev/college-companion/releases/latest) and download `College-Companion_x64-setup.exe`.
 3. Run the installer. It installs for your user in `%LOCALAPPDATA%\College Companion`, with a Start menu shortcut, and replaces the existing app at the same location on future installs.
-4. Choose a local learner-library folder during setup. Connect your existing ChatGPT plan in Models & providers. Sign-ins are device-specific and are not included in library transfers. Copilot additionally needs the Client ID of your own College Companion GitHub OAuth registration.
+4. Choose **Sync from other computer** to bring an existing Mac library, or continue with a new learner profile. Connect your existing ChatGPT plan in Models & providers after setup. Sign-ins are device-specific and are not included in library transfers. Copilot additionally needs the Client ID of your own College Companion GitHub OAuth registration.
 
 The package has the same cryptographic updater signature as the macOS release. It does not have a paid Microsoft Authenticode certificate, so Windows may identify the publisher as unknown. No certificate purchase, cloud billing, or credits were added.
 
@@ -19,9 +19,23 @@ The NSIS updater verifies the package and signed version before launching the in
 
 ## Bring your Mac library
 
-On the Mac, use Settings → Import / Export to export a full-library `.ccbundle`. Copy the bundle to Windows, inspect it in the same settings page, and choose **Open as a new library** in a local folder. This preserves semesters, classes, sessions, materials, themes, and source links. Credentials and local caches remain device-specific. Reconnect providers on Windows.
+Update both apps to **v0.8.0 or later** before starting.
 
-For ongoing sync, configure the same bridge on both computers, or enable LAN and pair the trusted computers using the expiring six-digit code. Sync is off initially. If using iCloud for Windows, choose the actual downloaded iCloud Drive bridge folder and select **Always keep on this device**. Never use the same cloud-synchronized folder as both the working library and sync bridge. Cross-device sync should be verified with both computers present before relying on it as a backup.
+1. Keep both computers on the same private Wi-Fi or wired network, with College Companion open. Allow local-network/private-network access if macOS or Windows asks. Finish any active AI reply before starting the copy.
+2. On the Mac, open **Settings → Sync → Show setup code**. This explicitly enables local-network sync for the current library. The code includes the Mac's address and an expiring six-digit password.
+3. On the Windows welcome page, choose **Sync from other computer**. Enter the **full code**, including its address, colon, and slash. A code looks like `192.168.1.20:54321/123456`.
+4. Choose a local parent folder. Setup creates a new `College Companion` library inside it and refuses to replace an existing folder or profile.
+5. Choose **Sync my library** and keep both apps open through copying, verification, search rebuilding, and pairing. Your imported profile and theme apply when the library opens.
+
+This transfers the full saved library: profile/username and learning preferences, school/custom themes, semesters and archives, class materials and original documents, notes/transcripts, AI conversations, propositions/chains, and revision/deletion recovery records. Search indexes are rebuilt from the copied content; unsaved search queries and drafts are not library records. Provider credentials, device identities, local billing/usage ledgers, and machine-specific paths remain on each computer. Reconnect your existing provider plan on Windows. No cloud relay, paid storage, or inference request is used for setup.
+
+Each setup code expires after five minutes and authorizes one computer. A proved transfer may continue for up to two hours. Use **Revoke setup code** to cancel its authorization. If a code cannot connect, show a new one, check local-network permission/firewall settings, and try another local interface under **Other network addresses** on the Mac. A failed or interrupted copy preserves the existing library and allows retry. Full-library transfers are limited to 64 GiB of expanded files, with adequate temporary disk space required on both computers.
+
+After setup, trusted computers sync changes while both apps are open and reachable on the local network. You can also use **Sync now**. If automatic pairing fails after a successful copy, the app opens the copied library with a warning; finish pairing in Settings → Sync with a new same-library pairing code. See [the transfer protocol and validation](sync-setup.md).
+
+If Windows already has a learner profile, keep it intact: use **Settings → Import / Export** to inspect a full-library `.ccbundle` exported from the Mac and **Open as a new library** in a separate local folder, then pair in Settings → Sync. The first-page setup flow is for an unconfigured computer.
+
+For an optional catch-up bridge, configure the same existing shared folder on both computers. If using iCloud for Windows, select **Always keep on this device** for that bridge. Never use the same cloud-synchronized folder as both the working library and bridge. Verify sync with both of your computers before relying on it as a backup.
 
 ## Features and limits
 

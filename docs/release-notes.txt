@@ -1,15 +1,14 @@
-College Companion 0.7.2 — Windows desktop
+College Companion 0.8.0 — Sync from another computer
 
-• First Windows x64 installer, with a native title bar, app icon, Start menu shortcut, and per-user installation.
-• Windows credentials use per-user DPAPI encryption. Browser sign-in and file-manager actions work on both desktop platforms.
-• Windows Settings → Check update verifies signed private GitHub packages, replaces the existing installation, and restarts the app.
-• Classes, semesters, AI chats, themes, graph, search, portable bundles, and paired/folder sync share the existing macOS data formats.
-• Local text, PPTX, and searchable PDF extraction with page citations and PDF previews. Windows scans/images/audio/video use imported or edited transcripts; no paid cloud OCR or transcription fallback.
-• Fixed Windows local-image preview permissions and added an installed interface/native-bootstrap health check.
-• Fixed Windows-safe atomic saves, copied-file flushing, and free-space checks for library migration.
-• Hardened Windows credential-buffer handling and first-run installer acceptance checks.
-• Both macOS and Windows validate before the complete signed release is published. Windows installer validation includes startup, in-place replacement, settings preservation, and restart.
+• New “Sync from other computer” button on the first welcome page, including Windows.
+• On your Mac, open Settings → Sync → Show setup code. Enter the full code on the new computer, select a local library folder, and choose Sync my library.
+• Copies the full saved library over your private network: documents/materials, notes/transcripts, AI chats, profile and learning preferences, school/custom themes, semesters/archives, knowledge graph, and revision/recovery history.
+• Rebuilds search on the new computer and automatically pairs both computers for future LAN sync. Incoming theme changes now apply without reopening the app.
+• Setup codes expire after five minutes, authorize one computer, and authenticate the encrypted transfer before any library data is sent. Codes can be revoked in Settings.
+• Verifies the complete library before opening it, shows transfer progress, and refuses to replace an existing destination. Interrupted copies can be retried safely.
+• macOS and Windows share the same setup flow. Both apps must be updated to v0.8.0 and remain open on the same private network. Allow local-network access if asked.
+• Provider sign-ins and machine credentials stay on each computer; reconnect your existing plan after setup. No provider request, extra subscription, paid storage, credits, or cloud billing is used for transfer.
 
-Existing plan allowances only: API-key/Google Cloud inference remains blocked, Copilot keeps quota/overage checks, and no extra credits, billing, or subscriptions were enabled.
+Validation includes a real loopback SPAKE2 + pinned TLS transfer, wrong-code/expiry/reuse/authorization checks, profile/theme and binary-file preservation, rebuilt search, pairing credentials on both sides, interrupted-download cleanup, existing-folder protection, and the installed Windows first-page sync form.
 
-Install and transfer instructions: docs/windows.md in the repository.
+Setup instructions: docs/windows.md and docs/sync-setup.md in the repository.

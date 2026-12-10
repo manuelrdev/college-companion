@@ -158,6 +158,24 @@ pub async fn sync_pair_offer(app: tauri::AppHandle) -> Result<sync::lan::PairOff
     sync::lan::offer(&app).await
 }
 #[tauri::command]
+pub async fn sync_setup_offer(app: tauri::AppHandle) -> Result<sync::lan::setup::SetupCode> {
+    sync::lan::setup::offer(&app).await
+}
+#[tauri::command]
+pub async fn sync_setup_revoke(app: tauri::AppHandle) -> Result<()> {
+    app.state::<runtime::Runtime>().lan.setup.revoke();
+    Ok(())
+}
+#[tauri::command]
+pub async fn sync_setup_receive(
+    code: String,
+    handle: String,
+    on_event: tauri::ipc::Channel<sync::lan::setup::Progress>,
+    app: tauri::AppHandle,
+) -> Result<crate::vault::Bootstrap> {
+    sync::lan::setup::receive(&app, zeroize::Zeroizing::new(code), handle, on_event).await
+}
+#[tauri::command]
 pub async fn sync_pair(endpoint: String, code: String, app: tauri::AppHandle) -> Result<()> {
     sync::lan::pair(&app, endpoint, code).await
 }

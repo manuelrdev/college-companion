@@ -115,6 +115,27 @@ pub struct VaultService {
 }
 
 impl VaultService {
+    /// A first-run transfer has a device identity, but must not create a learner
+    /// profile or replace any previously selected library before verification.
+    pub fn setup_destination(&self, handle: &str) -> Result<(crate::workspace::Context, PathBuf)> {
+        if self.settings.root.is_some() {
+            return Err(AppError::new("library_exists", "This computer already has a library. Use Settings → Sync to pair it, or import a library separately."));
+        }
+        let destination = self.selected_root(handle)?;
+        if destination.try_exists()? {
+            return Err(AppError::new("destination_exists", "Choose a folder without an existing College Companion library. Sync setup never replaces existing files."));
+        }
+        Ok((
+            crate::workspace::Context {
+                root: self.support.join("unconfigured-library"),
+                device: self.settings.device_id,
+                support: self.support.clone(),
+                cache: self.cache.clone(),
+            },
+            destination,
+        ))
+    }
+
     pub fn local_context(&self) -> Result<crate::workspace::Context> {
         Ok(crate::workspace::Context {
             root: self.require_root()?,

@@ -28,7 +28,25 @@ do {
         throw 'The installed interface reported a preview or startup error.'
       }
       Write-Host 'Verified rendered Windows onboarding and native bootstrap.'
-      exit 0
+      $syncButton = @($elements | Where-Object {
+        $_.Current.ControlType -eq [System.Windows.Automation.ControlType]::Button -and
+        $_.Current.Name -match '^Sync from other computer'
+      }) | Select-Object -First 1
+      if ($null -eq $syncButton) { throw 'The Windows welcome page has no sync setup button.' }
+      $invoke = $syncButton.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+      $invoke.Invoke()
+      $syncDeadline = (Get-Date).AddSeconds(15)
+      do {
+        Start-Sleep -Milliseconds 500
+        $syncElements = $window.FindAll([System.Windows.Automation.TreeScope]::Subtree, [System.Windows.Automation.Condition]::TrueCondition)
+        $syncLabels = @($syncElements | ForEach-Object { $_.Current.Name })
+        $syncBody = $syncLabels -join "`n"
+        if ($syncBody -match 'Setup code from your other computer' -and $syncLabels -contains 'Sync my library') {
+          Write-Host 'Verified first-page Sync from other computer and setup-code form.'
+          exit 0
+        }
+      } while ((Get-Date) -lt $syncDeadline)
+      throw 'The Windows sync setup form did not open.'
     }
   }
   Start-Sleep -Milliseconds 750

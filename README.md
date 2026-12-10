@@ -34,14 +34,14 @@ The planned app combines a Measure → Plan → Teach → Practice tutoring loop
 
 - Run the installer on your Windows computer. It installs for your user in `%LOCALAPPDATA%\College Companion` and replaces the same installation on subsequent updates.
 - Connect your existing AI plan in **Models & providers**. Provider sign-ins stay on each computer.
-- Import your Mac library through **Settings → Import / Export**, following the [Windows setup and library transfer guide](docs/windows.md).
+- On the welcome page, choose **Sync from other computer**. On your Mac, open **Settings → Sync → Show setup code**, then enter that code on Windows. See the [setup and transfer guide](docs/windows.md).
 - Text, PPTX, and searchable PDFs are extracted locally. Scans, images, audio, and video need an imported or edited transcript on Windows.
 
 See [all releases](https://github.com/manuelrdev/college-companion/releases) for version history and recovery downloads, and [update instructions](docs/updates.md) for private GitHub CLI sign-in.
 
 ## Current status
 
-**v0.7.2 adds Windows to the completed macOS milestones.** Semester and Self-Study workspaces, read-only archives, and scoped search now work alongside portable class/semester/library bundles, optional paired LAN sync and an iCloud/folder catch-up bridge, school/custom themes, chapters and on-device material extraction, source-grounded Consult memory, editable propositions and reasoning chains, the interactive learning phases, rich technical rendering, and a searchable Learning Guide.
+**v0.8.0 adds setup-code transfer from your Mac to a new Windows computer.** The welcome page can copy your full library, profile, and themes directly over your private network, rebuild search, and pair both computers for future sync. Semester and Self-Study workspaces, read-only archives, portable bundles, an optional folder catch-up bridge, chapters, source-linked course memory, the knowledge graph, and AI chats remain available on both platforms.
 
 Rust owns filesystem access, source provenance, conflict recovery, credentials, routing, and inference billing guards. Originals remain in the learner's vault; local SQLite indexes can be rebuilt. Sync starts off until the owner enables it. A detected iCloud Drive folder is the suggested bridge, with folder overrides for existing shared storage. See [the combined upgrade and its limits](docs/upgrade-0.6.md).
 

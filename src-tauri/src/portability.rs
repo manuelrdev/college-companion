@@ -484,7 +484,13 @@ pub fn inspect(context: &Context, path: &Path) -> Result<Inspection> {
         let _ = fs::remove_dir_all(&destination);
         return Err(error);
     }
-    let existing = library::load(&context.root)?;
+    // First-run sync has device support/cache directories but no working
+    // library yet. Inspection must not create a placeholder learner profile.
+    let existing = if context.root.try_exists()? {
+        library::load(&context.root)?
+    } else {
+        None
+    };
     let collision_count = manifest
         .library
         .classes
@@ -602,6 +608,16 @@ fn load(context: &Context, handle: Uuid) -> Result<(PathBuf, BundleManifest)> {
     let folder = directory(context, handle)?;
     let manifest = read_json_limited(&folder.join("bundle.json"), &[1], 32 * 1024 * 1024)?;
     Ok((folder, manifest))
+}
+pub fn inspected_library_id(context: &Context, handle: Uuid) -> Result<Uuid> {
+    Ok(load(context, handle)?.1.library.id)
+}
+pub fn discard_inspection(context: &Context, handle: Uuid) -> Result<()> {
+    let path = directory(context, handle)?;
+    if path.try_exists()? {
+        fs::remove_dir_all(path)?;
+    }
+    Ok(())
 }
 pub fn open_library(context: &Context, handle: Uuid, destination: &Path) -> Result<PathBuf> {
     let (folder, manifest) = load(context, handle)?;

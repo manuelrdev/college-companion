@@ -4617,3 +4617,80 @@ button:focus-visible {
 :root[data-platform="windows"] .sidebar-titlebar {
   height: 24px;
 }
+
+.sync-welcome-option {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 17px 20px;
+  margin-bottom: 28px;
+  text-align: left;
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  cursor: pointer;
+}
+.sync-welcome-option:hover {
+  border-color: var(--accent-primary);
+}
+.sync-welcome-option > span {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+}
+.sync-welcome-option small {
+  color: var(--text-muted);
+  line-height: 1.5;
+}
+.sync-setup-steps {
+  padding-left: 22px;
+  color: var(--text-muted);
+  line-height: 1.7;
+}
+.sync-setup-steps li {
+  padding: 0 0 9px 5px;
+}
+.sync-code-field,
+.setup-connection-code label {
+  display: grid;
+  gap: 10px;
+}
+.sync-code-field input,
+.setup-connection-code input {
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  font-family: ui-monospace, monospace;
+  font-size: 16px;
+}
+.sync-setup .folder-picker {
+  margin: 22px 0;
+}
+.sync-setup .muted {
+  font-size: 13px;
+  line-height: 1.65;
+}
+.sync-transfer-progress {
+  display: grid;
+  gap: 10px;
+}
+.sync-transfer-progress progress {
+  width: 100%;
+  accent-color: var(--accent-primary);
+}
+.setup-connection-code {
+  align-items: stretch;
+}
+.setup-connection-code input {
+  font-size: 18px;
+}
+.setup-connection-code details code {
+  display: block;
+  margin: 10px 0;
+  overflow-wrap: anywhere;
+}

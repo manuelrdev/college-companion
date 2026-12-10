@@ -1,5 +1,6 @@
 //! TLS data transport. A short-lived SPAKE2 exchange authenticates the six-digit code
 //! and binds both device certificates before either side accepts sync credentials.
+pub mod setup;
 use super::{engine, runtime};
 use crate::{
     error::{AppError, Result},
@@ -170,6 +171,7 @@ struct Pending {
 }
 #[derive(Clone, Default)]
 pub struct Runtime {
+    pub setup: setup::Runtime,
     pub port: Arc<Mutex<Option<u16>>>,
     pub discovered: Arc<Mutex<BTreeMap<String, Discovered>>>,
     offer: Arc<Mutex<Option<Offer>>>,
@@ -725,6 +727,11 @@ pub async fn start(app: tauri::AppHandle) -> Result<()> {
     let port = listener.local_addr()?.port();
     *runtime.port.lock().map_err(|_| failure())? = Some(port);
     let router = Router::new()
+        .route("/setup/hello", get(setup::hello))
+        .route("/setup/start", post(setup::begin))
+        .route("/setup/finish", post(setup::finish))
+        .route("/setup/library", get(setup::download))
+        .route("/setup/complete", post(setup::complete))
         .route("/pair/hello", get(hello))
         .route("/pair/start", post(pair_start))
         .route("/pair/finish", post(pair_finish))
@@ -833,6 +840,7 @@ pub async fn start(app: tauri::AppHandle) -> Result<()> {
 pub async fn stop(app: &tauri::AppHandle) {
     let runtime = app.state::<runtime::Runtime>().lan.clone();
     let mut started = runtime.started.lock().await;
+    runtime.setup.revoke();
     if let Ok(mut server) = runtime.server.lock() {
         if let Some(handle) = server.take() {
             handle.graceful_shutdown(Some(Duration::from_secs(2)));

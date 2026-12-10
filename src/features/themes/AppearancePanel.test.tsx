@@ -18,6 +18,8 @@ const api = vi.hoisted(() => ({
   previewTheme: vi.fn(),
 }));
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn() }));
+const events = vi.hoisted(() => ({ listen: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => events);
 vi.mock("mermaid", () => ({ default: mermaid }));
 vi.mock("../../lib/features", () => ({ featureApi: api }));
 vi.mock("../../lib/ipc", () => ({
@@ -93,6 +95,7 @@ function Harness({ race = false }: { race?: boolean }) {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  events.listen.mockResolvedValue(vi.fn());
   mermaid.render.mockResolvedValue({
     svg: '<svg xmlns="http://www.w3.org/2000/svg"><text>Study</text></svg>',
   });
@@ -121,6 +124,31 @@ beforeEach(() => {
     }),
   );
   api.saveTheme.mockResolvedValue({ ...initial, mode: "light" });
+});
+
+it("applies an incoming library theme without reopening the app", async () => {
+  render(
+    <ThemeProvider>
+      <Harness />
+    </ThemeProvider>,
+  );
+  await waitFor(() =>
+    expect(document.documentElement.dataset.mode).toBe("dark"),
+  );
+  api.appearance.mockResolvedValue({ ...initial, mode: "light" });
+  const listener = events.listen.mock.calls.find(
+    ([name]) => name === "library://changed",
+  )?.[1];
+  expect(listener).toBeDefined();
+  await act(async () => {
+    listener();
+  });
+  await waitFor(() =>
+    expect(document.documentElement.dataset.mode).toBe("light"),
+  );
+  expect(document.documentElement.style.getPropertyValue("--bg-sidebar")).toBe(
+    "#cc0c2f",
+  );
 });
 afterEach(() => {
   cleanup();

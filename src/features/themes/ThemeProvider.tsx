@@ -9,6 +9,7 @@ import {
 } from "react";
 import { featureApi, type Appearance, type Theme } from "../../lib/features";
 import { nativeAvailable } from "../../lib/ipc";
+import { listen } from "@tauri-apps/api/event";
 type Tokens = {
   mode?: "dark" | "light";
   dark: Record<string, string>;
@@ -37,6 +38,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setDraft(null);
     if (nativeAvailable) setState(await featureApi.appearance());
   }, []);
+  useEffect(() => {
+    if (!nativeAvailable) return;
+    const release = listen("library://changed", () => {
+      void refresh().catch(() => {});
+    }).catch(() => () => {});
+    return () => {
+      void release.then((dispose) => dispose());
+    };
+  }, [refresh]);
   useEffect(() => {
     const query = window.matchMedia?.("(prefers-color-scheme: dark)");
     if (!query) return;
