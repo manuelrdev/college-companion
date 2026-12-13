@@ -150,7 +150,10 @@ async fn github(
     let mut output = child.stdout.take().ok_or_else(unavailable)?;
     let operation = async {
         let mut bytes = Vec::new();
-        let mut chunk = [0; 64 * 1024];
+        // Heap buffer: a 64 KB array inside this future made every update
+        // future ~66 KB, which overflowed the 1 MB Windows UI-thread stack when
+        // the command future was built there, closing the app on Check update.
+        let mut chunk = vec![0u8; 64 * 1024];
         let mut last_progress = Instant::now();
         loop {
             let count = output.read(&mut chunk).await.map_err(|_| unavailable())?;
@@ -520,6 +523,21 @@ mod tests {
         assert_eq!(&args[..2], ["/UPDATE", "/R"]);
         assert!(args[2].starts_with("/CCPREVIOUS="));
         assert_eq!(args.len(), 3);
+    }
+    #[test]
+    fn update_futures_stay_small_enough_for_the_windows_ui_thread() {
+        // Tauri builds command futures on the calling (UI) thread before boxing
+        // them. Windows gives that thread 1 MB, so large futures crash the app.
+        let request = github(
+            "repos/manuelrdev/college-companion/releases/latest",
+            1,
+            None,
+        );
+        assert!(
+            std::mem::size_of_val(&request) < 8 * 1024,
+            "github() future is {} bytes",
+            std::mem::size_of_val(&request)
+        );
     }
     #[test]
     fn update_operation_unlocks_after_failure() {

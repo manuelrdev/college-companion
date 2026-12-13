@@ -128,3 +128,29 @@ if ((Get-FileHash $settings).Hash -ne $before -or (Get-FileHash $devicePath).Has
 if ((Get-FileHash $sentinel).Hash -ne $credentialBefore) { throw 'Upgrade changed device credentials.' }
 if (@(Get-ChildItem $directory -Filter 'college-companion*.exe').Count -ne 1) { throw 'Multiple production executables remain.' }
 Write-Host 'Verified Windows legacy uninstall, portable cleanup, running-app protection, passive update/restart, and data preservation.'
+# Seed a synthetic learner library so the workspace (and Settings) opens, then
+# press Check update. The app must stay open.
+$library = Join-Path $env:RUNNER_TEMP 'Synthetic Library'
+New-Item $library -ItemType Directory -Force | Out-Null
+$now = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+$deviceId = (Get-Content $devicePath | ConvertFrom-Json).id
+@{
+  schemaVersion = 1; id = [guid]::NewGuid().ToString(); revisionId = [guid]::NewGuid().ToString(); parentRevisionIds = @()
+  createdAt = $now; updatedAt = $now; writerDeviceId = $deviceId; name = 'CI Learner'; majorOrCourse = 'Testing'
+  academicLevel = 'freshman'; learningPreferences = @{ explanationStyle = 'balanced'; depth = 'balanced'; quizStyle = 'mixed' }
+} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $library 'profile.json') -Encoding utf8
+$seeded = Get-Content $settings | ConvertFrom-Json
+$seeded.root = $library
+$seeded | ConvertTo-Json -Depth 5 | Set-Content $settings -Encoding utf8
+$app = Start-Process $executable -PassThru
+try {
+  Start-Sleep -Seconds 10
+  $app.Refresh()
+  if ($app.HasExited) { throw "The app exited before the update check: $($app.ExitCode)" }
+  & "$env:SystemRoot/System32/WindowsPowerShell/v1.0/powershell.exe" -NoProfile -NonInteractive -Mta -File scripts/check-windows-update.ps1 -ProcessId $app.Id
+  if ($LASTEXITCODE -ne 0) { throw 'Check update closed or broke the Windows app.' }
+  $app.Refresh()
+  if ($app.HasExited) { throw "Check update closed the app: $($app.ExitCode)" }
+} finally {
+  if (!$app.HasExited) { $null = $app.CloseMainWindow(); if (!$app.WaitForExit(10000)) { $app.Kill(); $app.WaitForExit() } }
+}

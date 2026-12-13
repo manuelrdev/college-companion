@@ -38,7 +38,8 @@ async fn check_update(
     app: AppHandle,
     state: State<'_, updates::UpdateState>,
 ) -> Result<updates::CheckResult> {
-    updates::check(&app, &state).await
+    // Boxed so the command future built on the UI thread stays pointer-sized.
+    Box::pin(updates::check(&app, &state)).await
 }
 #[tauri::command]
 async fn install_update(
@@ -48,7 +49,14 @@ async fn install_update(
     version: String,
     on_event: tauri::ipc::Channel<updates::Progress>,
 ) -> Result<()> {
-    updates::install(app, &state, ai_state.0.clone(), version, on_event).await
+    Box::pin(updates::install(
+        app,
+        &state,
+        ai_state.0.clone(),
+        version,
+        on_event,
+    ))
+    .await
 }
 
 async fn with_ai<T: Send + 'static>(

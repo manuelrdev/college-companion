@@ -72,5 +72,12 @@ fn main() {
         }
         println!("cargo:rustc-link-arg=-Wl,-rpath,/usr/lib/swift");
     }
+    // Windows gives the main (UI) thread 1 MB by default; macOS gives it 8 MB.
+    // Match macOS so a large async command future can never overflow it.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+    {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
     tauri_build::build()
 }
