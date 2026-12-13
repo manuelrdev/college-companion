@@ -1,13 +1,14 @@
-College Companion 0.8.1 — One Windows installation and direct app updates
+College Companion 0.9.0 — Learn smarter, resume anywhere
 
-• The Windows installer checks both per-user and all-user registrations, including recognized NSIS/MSI installations and known portable program locations.
-• Verified older installations are uninstalled before the new app is placed in one canonical per-user folder. Recognized portable executables are retired without deleting surrounding user files.
-• Libraries, profiles, local history, settings, and DPAPI credentials remain outside program cleanup.
-• Setup refuses to terminate a running app. Finish or stop an active reply, then close the app before running an external installer.
-• Settings → Check update → Update & restart downloads and verifies the latest signed private GitHub release, replaces the old app, and restarts automatically. No installer needs to be downloaded or run manually for normal updates.
-• Source changes become app updates after the signed release workflow finishes. Private repository access still uses the existing GitHub CLI sign-in on each computer.
-• Keeps v0.8.0’s first-page Sync from other computer setup, full saved-library transfer, profile/themes, rebuilt search, and ongoing LAN pairing.
-
-Windows acceptance covers upgrading the previous signed release from a custom location, removing a recognized portable copy, preserving user files/settings/device credentials, refusing unrelated executables and running-app termination, and the same passive update/restart flags used by the native updater.
+• Review queue: every saved idea becomes an FSRS spaced-repetition card. Rate your confidence, try to recall, reveal, then grade Again, Hard, Good, or Easy. Confident mistakes come back first, chapters are mixed, and a calibration score shows how often your "Certain" answers were right. Cards sync with each class.
+• Evidence-based phases: Measure starts with a short pre-test and confidence ratings; Plan spaces review at about 1, 3, 7, and 14 days and mixes chapters; Teach pairs examples with diagrams and asks you to explain why; Practice gives mixed problems and waits for your attempt before showing answers.
+• New study chips: Interleaved retrieval drill and Feynman self-explanation.
+• Start where you stopped: when you open the app on your other computer, a banner offers to reopen the same class, session, chapter, phase, and tab.
+• Sync finds iCloud Drive, OneDrive, Google Drive, or Dropbox, preferring the one that already holds your College Companion Sync folder, so a Mac and a Windows PC meet in the same place.
+• Profile picture: choose a photo in your profile. It is cropped to a circle and syncs with your library.
+• GitHub Copilot setup: release builds can include a default Client ID, pasted IDs are cleaned of spaces and quotes, and GitHub's real reason is shown when sign-in fails (Device Flow off, unknown Client ID, or app not allowed).
+• Safer updates: local settings are backed up before every in-app update and restored automatically if anything is missing, so an update can never send you back to onboarding. Windows updates always run in update mode and protect settings from older uninstallers.
+• macOS downloads now include a drag-to-Applications .dmg alongside the in-app update package.
+• Model catalog adds GPT-6.3 Astra and current Claude prices, with recommended models for each role.
 
 Existing plan-only AI restrictions remain unchanged. No billing, credits, subscriptions, or certificate purchases were added.

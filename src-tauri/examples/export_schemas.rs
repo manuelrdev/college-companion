@@ -33,6 +33,14 @@ fn main() {
             schemars::schema_for!(college_companion_lib::themes::Theme),
         ),
         (
+            "review-card",
+            schemars::schema_for!(college_companion_lib::study::review::ReviewCard),
+        ),
+        (
+            "resume-state",
+            schemars::schema_for!(college_companion_lib::sync::resume::ResumeState),
+        ),
+        (
             "chapter",
             schemars::schema_for!(college_companion_lib::study::records::Chapter),
         ),

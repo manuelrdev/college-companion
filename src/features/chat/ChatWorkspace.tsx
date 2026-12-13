@@ -68,6 +68,9 @@ export function ChatWorkspace({
   onSource,
   seed,
   onSeedUsed,
+  onPlace,
+  resume,
+  onResumeApplied,
 }: {
   classroom: ClassSummary;
   status: AiStatus | null;
@@ -77,6 +80,19 @@ export function ChatWorkspace({
   onSource?: (c: Citation) => void;
   seed?: { id: string; text: string; scope: SearchScope } | null;
   onSeedUsed?: () => void;
+  /** Reports the open session, chapter, and phase for "start where I stopped". */
+  onPlace?: (place: {
+    sessionId: string | null;
+    chapterId: string | null;
+    phase: Phase;
+  }) => void;
+  /** A place recorded on another computer to restore once the session loads. */
+  resume?: {
+    sessionId: string | null;
+    chapterId: string | null;
+    phase: Phase;
+  } | null;
+  onResumeApplied?: () => void;
 }) {
   const [session, setSession] = useState<Session | null>(null);
   const [phase, setPhase] = useState<Phase>("measure");
@@ -424,6 +440,22 @@ export function ChatWorkspace({
       onBusyChange(false);
     }
   }
+  useEffect(() => {
+    if (!loading)
+      onPlace?.({ sessionId: session?.id ?? null, chapterId, phase });
+  }, [session?.id, chapterId, phase, loading]);
+  useEffect(() => {
+    if (!resume || loading) return;
+    onResumeApplied?.();
+    if ((session?.id ?? null) !== resume.sessionId) return;
+    if (resume.phase !== phase || resume.chapterId !== chapterId) {
+      if (session) void studySettings(resume.phase, resume.chapterId);
+      else {
+        setPhase(resume.phase);
+        setChapterId(resume.chapterId);
+      }
+    }
+  }, [resume, loading, session?.id]);
   const last = session?.messages.at(-1);
   const lastFailed =
     last &&

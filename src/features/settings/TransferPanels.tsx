@@ -402,7 +402,7 @@ export function SyncPanel({
                     setDraft({ ...draft, bridgePath: status.defaultBridge })
                   }
                 >
-                  Use iCloud Drive
+                  Use {status.defaultBridgeProvider ?? "cloud"} folder
                 </button>
               )}
               <button
@@ -414,11 +414,13 @@ export function SyncPanel({
               </button>
             </div>
             <p className="muted">
-              iCloud Drive is suggested when available. You can choose a
-              Syncthing, NAS, or external-drive folder. Keep the working library
-              local and separate. Files remain queued when a drive or download
-              is unavailable. Existing storage limits apply; this app never buys
-              storage.
+              College Companion looks for iCloud Drive, OneDrive, Google Drive,
+              and Dropbox, preferring one that already has a “College Companion
+              Sync” folder so your Mac and PC meet in the same place. You can
+              also choose a Syncthing, NAS, or external-drive folder. Keep the
+              working library local and separate. Files remain queued when a
+              drive or download is unavailable. Existing storage limits apply;
+              this app never buys storage.
             </p>
             <button
               className="button primary"

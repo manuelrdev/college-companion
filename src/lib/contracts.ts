@@ -31,6 +31,8 @@ export const profileInputSchema = z.object({
   academicLevel: z.enum(academicLevels),
   learningPreferences: preferencesSchema,
   schoolWebsiteUrl: z.string().max(2048).nullable().optional(),
+  // Omitted keeps the saved picture; an empty string removes it.
+  avatarDataUrl: z.string().max(358400).nullable().optional(),
 });
 export type ProfileInput = z.infer<typeof profileInputSchema>;
 export const profileDraftSchema = profileInputSchema.extend({

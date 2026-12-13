@@ -234,5 +234,6 @@ pub struct StudyStatus {
     pub materials: Vec<Material>,
     pub propositions: Vec<Proposition>,
     pub chains: Vec<ReasoningChain>,
+    pub reviews: Vec<super::review::ReviewCard>,
     pub layout: serde_json::Value,
 }

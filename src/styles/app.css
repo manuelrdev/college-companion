@@ -4694,3 +4694,176 @@ button:focus-visible {
   margin: 10px 0;
   overflow-wrap: anywhere;
 }
+
+/* Profile pictures: inline data URLs, cropped to a circle (or rounded square). */
+.workspace-avatar,
+.profile-avatar {
+  overflow: hidden;
+}
+.workspace-avatar img,
+.profile-avatar img,
+.avatar-preview img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.workspace-avatar.has-photo,
+.profile-avatar.has-photo {
+  background: var(--bg-elevated);
+}
+.avatar-picker {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.avatar-preview {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent-primary) 14.9%, transparent);
+  color: var(--accent-primary);
+  font-size: 22px;
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border-subtle, rgba(127, 127, 127, 0.25));
+}
+.avatar-picker-label {
+  display: block;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.avatar-picker-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.avatar-picker-actions .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.avatar-picker small {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 10px;
+}
+.avatar-picker .notice {
+  margin-top: 6px;
+}
+
+/* Start where I stopped */
+.resume-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 28px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--accent-soft);
+  font-size: 12px;
+  flex-shrink: 0;
+  color: var(--accent-primary);
+}
+.resume-banner > span {
+  flex: 1;
+  color: var(--text-muted);
+}
+.resume-banner strong {
+  display: block;
+  color: var(--text-primary);
+  margin-bottom: 3px;
+  font-weight: 500;
+}
+
+/* Review Queue */
+.review-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 18px 0;
+}
+.review-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.review-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.review-card,
+.review-empty {
+  max-width: 720px;
+  padding: 22px 24px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+}
+.review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.review-card h3,
+.review-empty h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.review-meta {
+  display: flex;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.review-flag {
+  color: var(--danger, #d9534f);
+  font-weight: 600;
+}
+.review-confidence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.review-confidence legend {
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.review-confidence button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.review-confidence button[aria-pressed="true"] {
+  border-color: var(--accent-primary);
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+}
+.review-card textarea {
+  min-height: 70px;
+  resize: vertical;
+}
+.review-answer {
+  margin: 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--accent-primary);
+  background: var(--accent-soft);
+  white-space: pre-wrap;
+}
+.review-ratings {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}

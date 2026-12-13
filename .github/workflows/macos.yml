@@ -61,9 +61,12 @@ jobs:
         include:
           - os: macos-latest
             target: aarch64-apple-darwin
-            bundles: app
+            # app.tar.gz(+.sig) feeds in-app updates; the .dmg is the first-install download.
+            bundles: app,dmg
             artifact: darwin-aarch64
-            path: src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz*
+            path: |
+              src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz*
+              src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             bundles: nsis
@@ -92,6 +95,8 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          # Optional public OAuth app identity. Repository variable, never a secret.
+          COLLEGE_COMPANION_GITHUB_CLIENT_ID: ${{ vars.COLLEGE_COMPANION_GITHUB_CLIENT_ID }}
         run: pnpm tauri build --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
       - name: Download previous signed Windows installer
         if: runner.os == 'Windows'

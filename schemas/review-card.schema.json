@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReviewCard",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "propositionId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "chapterId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "stability": {
+      "description": "FSRS memory stability in days.",
+      "type": "number",
+      "format": "double"
+    },
+    "difficulty": {
+      "description": "FSRS difficulty, 1 (easy) to 10 (hard).",
+      "type": "number",
+      "format": "double"
+    },
+    "due": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "lastReview": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time"
+    },
+    "reps": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "lapses": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "lastRating": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Rating"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "lastConfidence": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Confidence"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "hypercorrectionFlag": {
+      "description": "High confidence with a wrong answer: corrected first (hypercorrection effect).",
+      "type": "boolean"
+    },
+    "confidentReviews": {
+      "description": "Reviews given with high confidence, and how many of those were recalled.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "confidentCorrect": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "writerDeviceId": {
+      "type": "string",
+      "format": "uuid"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "propositionId",
+    "stability",
+    "difficulty",
+    "due",
+    "reps",
+    "lapses",
+    "hypercorrectionFlag",
+    "confidentReviews",
+    "confidentCorrect",
+    "updatedAt",
+    "writerDeviceId"
+  ],
+  "$defs": {
+    "Rating": {
+      "type": "string",
+      "enum": [
+        "again",
+        "hard",
+        "good",
+        "easy"
+      ]
+    },
+    "Confidence": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    }
+  }
+}

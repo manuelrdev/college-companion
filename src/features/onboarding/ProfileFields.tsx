@@ -1,8 +1,93 @@
+import { useRef, useState } from "react";
+import { ImagePlus, Trash2 } from "lucide-react";
 import {
   academicLevels,
   levelLabels,
   type ProfileInput,
 } from "../../lib/contracts";
+import { AVATAR_TYPES, avatarFromFile } from "../../lib/avatar";
+
+/** Choose, preview and remove a 192×192 profile picture. */
+export function ProfilePicturePicker({
+  name,
+  value,
+  onChange,
+}: {
+  name: string;
+  value: string | null | undefined;
+  onChange: (value: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState("");
+  const [working, setWorking] = useState(false);
+  async function choose(file: File | undefined) {
+    if (!file) return;
+    setWorking(true);
+    setError("");
+    try {
+      onChange(await avatarFromFile(file));
+    } catch (e) {
+      setError(
+        e instanceof Error ? e.message : "That image could not be used.",
+      );
+    } finally {
+      setWorking(false);
+      if (input.current) input.current.value = "";
+    }
+  }
+  return (
+    <div className="avatar-picker">
+      <span className="avatar-preview" aria-hidden="true">
+        {value ? (
+          <img src={value} alt="" />
+        ) : (
+          name.trim().charAt(0).toUpperCase() || "?"
+        )}
+      </span>
+      <div>
+        <span className="avatar-picker-label">
+          Profile picture <span className="optional">optional</span>
+        </span>
+        <div className="avatar-picker-actions">
+          <button
+            type="button"
+            className="button ghost small"
+            disabled={working}
+            onClick={() => input.current?.click()}
+          >
+            <ImagePlus size={14} />
+            {working ? "Preparing…" : value ? "Change photo" : "Choose photo"}
+          </button>
+          {value && (
+            <button
+              type="button"
+              className="button ghost small"
+              disabled={working}
+              onClick={() => onChange("")}
+            >
+              <Trash2 size={14} />
+              Remove
+            </button>
+          )}
+        </div>
+        <small>Cropped to a circle and synced with your library.</small>
+        {error && (
+          <p className="notice error" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <input
+        ref={input}
+        type="file"
+        hidden
+        aria-label="Profile picture file"
+        accept={AVATAR_TYPES.join(",")}
+        onChange={(e) => void choose(e.target.files?.[0])}
+      />
+    </div>
+  );
+}
 
 export function ProfileFields({
   value,
@@ -19,6 +104,11 @@ export function ProfileFields({
     <div className="form-fields">
       {!preferences ? (
         <>
+          <ProfilePicturePicker
+            name={value.name}
+            value={value.avatarDataUrl}
+            onChange={(avatarDataUrl) => onChange({ ...value, avatarDataUrl })}
+          />
           <label>
             Your name
             <input

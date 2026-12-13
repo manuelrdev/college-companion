@@ -54,11 +54,52 @@ pub struct ProfileInput {
     pub learning_preferences: LearningPreferences,
     #[serde(default)]
     pub school_website_url: Option<String>,
+    /// None keeps the saved picture, an empty string removes it.
+    #[serde(default)]
+    pub avatar_data_url: Option<String>,
+}
+
+pub const AVATAR_MAX_BYTES: usize = 350 * 1024;
+const AVATAR_PREFIXES: [&str; 3] = [
+    "data:image/png;base64,",
+    "data:image/jpeg;base64,",
+    "data:image/webp;base64,",
+];
+/// Inline profile pictures render offline under the CSP's `img-src data:` and
+/// travel inside profile.json. Only small PNG/JPEG/WebP data URLs are accepted.
+pub fn validate_avatar(value: &str) -> Result<()> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let invalid = || {
+        AppError::new(
+            "validation",
+            "Use a PNG, JPEG, or WebP profile picture under 350 KB.",
+        )
+    };
+    if value.len() > AVATAR_MAX_BYTES {
+        return Err(invalid());
+    }
+    let payload = AVATAR_PREFIXES
+        .iter()
+        .find_map(|prefix| value.strip_prefix(prefix))
+        .ok_or_else(invalid)?;
+    let bytes = STANDARD.decode(payload).map_err(|_| invalid())?;
+    let signature_ok = match value.as_bytes()[11] {
+        b'p' => bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+        b'j' => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+        _ => bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP",
+    };
+    if !signature_ok {
+        return Err(invalid());
+    }
+    Ok(())
 }
 
 impl ProfileInput {
     pub fn validate(&self) -> Result<()> {
         validate_text(&self.name, "Name", 80)?;
+        if let Some(avatar) = self.avatar_data_url.as_deref().filter(|v| !v.is_empty()) {
+            validate_avatar(avatar)?;
+        }
         if let Some(url) = self
             .school_website_url
             .as_ref()
@@ -103,6 +144,10 @@ pub struct Profile {
     pub school_website_url: Option<String>,
     #[serde(default)]
     pub active_theme_id: Option<String>,
+    /// Omitted when unset so profiles stay readable by earlier app versions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(length(max = 358400))]
+    pub avatar_data_url: Option<String>,
 }
 
 impl Profile {
@@ -123,6 +168,7 @@ impl Profile {
             learning_preferences: input.learning_preferences,
             school_website_url: input.school_website_url.filter(|u| !u.trim().is_empty()),
             active_theme_id: None,
+            avatar_data_url: input.avatar_data_url.filter(|u| !u.is_empty()),
         })
     }
     pub fn validate(&self) -> Result<()> {
@@ -134,6 +180,9 @@ impl Profile {
         }
         validate_text(&self.name, "Name", 80)?;
         validate_text(&self.major_or_course, "Major or course", 120)?;
+        if let Some(avatar) = &self.avatar_data_url {
+            validate_avatar(avatar)?;
+        }
         validate_dates(self.created_at, self.updated_at)
     }
 }

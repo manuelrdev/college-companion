@@ -22,8 +22,10 @@ struct ClassLocation {
     path: PathBuf,
 }
 
+// Forward compatible: a newer build may add fields. They are kept on save rather
+// than rejected, so moving between versions never resets local settings.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(rename_all = "camelCase")]
 struct Settings {
     schema_version: u32,
     device_id: Uuid,
@@ -34,6 +36,8 @@ struct Settings {
     active_semester_id: Option<Uuid>,
     #[serde(default)]
     self_study: bool,
+    #[serde(flatten)]
+    extra: serde_json::Map<String, serde_json::Value>,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -45,6 +49,7 @@ impl Default for Settings {
             active_class_id: None,
             active_semester_id: None,
             self_study: false,
+            extra: Default::default(),
         }
     }
 }
@@ -201,6 +206,12 @@ impl VaultService {
         fs::create_dir_all(&cache)?;
         let settings_path = support.join("settings.json");
         let mut recovery_warning = None;
+        if !settings_path.try_exists()? {
+            let restored = crate::backup::recover_missing(&support)?;
+            if restored.iter().any(|p| p == "settings.json") {
+                recovery_warning = Some("Local settings were missing after an update and were restored from the pre-update backup. Your library is unchanged.".into());
+            }
+        }
         let settings = if settings_path.try_exists()? {
             match read_json::<Settings>(&settings_path).and_then(|settings| {
                 validate_version(settings.schema_version)?;
@@ -1221,7 +1232,11 @@ impl VaultService {
             .read_profile(&root)?
             .ok_or_else(|| AppError::new("missing_profile", "The learner profile is missing."))?;
         let website_provided = input.school_website_url.is_some();
+        let avatar_provided = input.avatar_data_url.is_some();
         let mut next = Profile::new(input, self.settings.device_id)?;
+        if !avatar_provided {
+            next.avatar_data_url = previous.avatar_data_url.clone();
+        }
         next.schema_version = previous.schema_version;
         if !website_provided {
             next.school_website_url = previous.school_website_url;
@@ -1846,5 +1861,140 @@ mod tests {
             "{bad}"
         );
         assert!(service.class_path(Uuid::new_v4()).is_err());
+    }
+
+    #[test]
+    fn newer_settings_fields_load_and_survive_a_save() {
+        let env = tempfile::tempdir().unwrap();
+        let support = env.path().join("support");
+        fs::create_dir(&support).unwrap();
+        let device = Uuid::new_v4();
+        fs::write(
+            support.join("settings.json"),
+            serde_json::json!({"schemaVersion":1,"deviceId":device,"root":null,"classes":[],"activeClassId":null,"futureFeature":{"enabled":true}}).to_string(),
+        )
+        .unwrap();
+        let mut service = VaultService::new(support.clone(), env.path().join("cache")).unwrap();
+        assert!(service.bootstrap().unwrap().warnings.is_empty());
+        service.save_settings().unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(support.join("settings.json")).unwrap())
+                .unwrap();
+        assert_eq!(saved["futureFeature"]["enabled"], true);
+        // A newer schema version is still refused rather than silently reinterpreted.
+        fs::write(
+            support.join("settings.json"),
+            serde_json::json!({"schemaVersion":2,"deviceId":device,"root":null,"classes":[],"activeClassId":null}).to_string(),
+        )
+        .unwrap();
+        let mut newer = VaultService::new(support, env.path().join("cache")).unwrap();
+        assert!(!newer.bootstrap().unwrap().warnings.is_empty());
+    }
+
+    #[test]
+    fn missing_settings_after_an_update_are_restored_from_the_pre_update_backup() {
+        let env = tempfile::tempdir().unwrap();
+        let support = env.path().join("support");
+        let cache = env.path().join("cache");
+        let parent = env.path().join("chosen");
+        fs::create_dir(&parent).unwrap();
+        let mut service = VaultService::new(support.clone(), cache.clone()).unwrap();
+        let chosen = service.choose_root(&parent).unwrap();
+        service.finish_onboarding(&chosen.handle, input()).unwrap();
+        drop(service);
+        crate::backup::snapshot(&support, "0.9.0").unwrap();
+        fs::remove_file(support.join("settings.json")).unwrap();
+        let mut reopened = VaultService::new(support.clone(), cache).unwrap();
+        let bootstrap = reopened.bootstrap().unwrap();
+        assert_eq!(bootstrap.profile.unwrap().name, "Test Learner");
+        assert!(bootstrap
+            .warnings
+            .iter()
+            .any(|w| w.contains("pre-update backup")));
+        assert!(support.join("settings.json").is_file());
+    }
+
+    fn png_avatar() -> String {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+        bytes.extend_from_slice(&[0; 64]);
+        format!("data:image/png;base64,{}", STANDARD.encode(bytes))
+    }
+
+    #[test]
+    fn profile_picture_is_validated_kept_replaced_and_removed() {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        assert!(validate_avatar(&png_avatar()).is_ok());
+        let jpeg = format!(
+            "data:image/jpeg;base64,{}",
+            STANDARD.encode([0xFF, 0xD8, 0xFF, 0xE0, 1, 2])
+        );
+        assert!(validate_avatar(&jpeg).is_ok());
+        let webp = format!(
+            "data:image/webp;base64,{}",
+            STANDARD.encode(b"RIFF\0\0\0\0WEBPVP8 ")
+        );
+        assert!(validate_avatar(&webp).is_ok());
+        for bad in [
+            "data:image/svg+xml;base64,PHN2Zz4=".to_owned(),
+            "https://example.com/me.png".to_owned(),
+            "data:image/png;base64,@@@".to_owned(),
+            // A JPEG labelled as PNG is refused.
+            format!(
+                "data:image/png;base64,{}",
+                STANDARD.encode([0xFF, 0xD8, 0xFF, 0xE0])
+            ),
+            format!("data:image/png;base64,{}", "A".repeat(AVATAR_MAX_BYTES)),
+        ] {
+            assert!(
+                validate_avatar(&bad).is_err(),
+                "{}",
+                &bad[..bad.len().min(40)]
+            );
+        }
+
+        let env = tempfile::tempdir().unwrap();
+        let parent = env.path().join("chosen");
+        fs::create_dir(&parent).unwrap();
+        let mut service =
+            VaultService::new(env.path().join("support"), env.path().join("cache")).unwrap();
+        let chosen = service.choose_root(&parent).unwrap();
+        let mut first = input();
+        first.avatar_data_url = Some(png_avatar());
+        let profile = service
+            .finish_onboarding(&chosen.handle, first)
+            .unwrap()
+            .profile
+            .unwrap();
+        assert_eq!(
+            profile.avatar_data_url.as_deref(),
+            Some(png_avatar().as_str())
+        );
+        let text =
+            fs::read_to_string(env.path().join("chosen/College Companion/profile.json")).unwrap();
+        assert!(text.contains("avatarDataUrl"));
+        // Omitted keeps the picture.
+        let kept = service
+            .update_profile(input(), profile.revision_id)
+            .unwrap()
+            .profile
+            .unwrap();
+        assert_eq!(kept.avatar_data_url, profile.avatar_data_url);
+        // An invalid picture is refused without changing the profile.
+        let mut invalid = input();
+        invalid.avatar_data_url = Some("data:image/gif;base64,R0lG".into());
+        assert!(service.update_profile(invalid, kept.revision_id).is_err());
+        // Empty removes it, and the saved JSON then omits the field for older builds.
+        let mut removed = input();
+        removed.avatar_data_url = Some(String::new());
+        let cleared = service
+            .update_profile(removed, kept.revision_id)
+            .unwrap()
+            .profile
+            .unwrap();
+        assert!(cleared.avatar_data_url.is_none());
+        let text =
+            fs::read_to_string(env.path().join("chosen/College Companion/profile.json")).unwrap();
+        assert!(!text.contains("avatarDataUrl"));
     }
 }

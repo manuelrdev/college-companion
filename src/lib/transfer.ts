@@ -21,6 +21,7 @@ export const syncStatusSchema = z.object({
   detail: z.string(),
   lastSuccess: z.string().nullable(),
   defaultBridge: z.string().nullable(),
+  defaultBridgeProvider: z.string().nullable().optional(),
   lanPort: z.number().nullable(),
   libraryId: z.string().nullable(),
   peers: z.array(
@@ -69,6 +70,36 @@ const setupProgressSchema = z.object({
   total: z.number().nullable(),
 });
 export type SetupProgress = z.infer<typeof setupProgressSchema>;
+export const workspaceTabs = [
+  "sessions",
+  "chapters",
+  "ideas",
+  "review",
+] as const;
+export type WorkspaceTab = (typeof workspaceTabs)[number];
+export const resumePlaceSchema = z.object({
+  semesterId: z.uuid().nullable(),
+  classId: z.uuid(),
+  sessionId: z.uuid().nullable(),
+  chapterId: z.uuid().nullable(),
+  phase: z.enum(["measure", "plan", "teach", "practice"]),
+  workspaceTab: z.enum(workspaceTabs),
+});
+export type ResumePlace = z.infer<typeof resumePlaceSchema>;
+export const resumeStateSchema = resumePlaceSchema.extend({
+  schemaVersion: z.literal(1),
+  deviceId: z.uuid(),
+  deviceName: z.string(),
+  updatedAt: z.string(),
+});
+export type ResumeState = z.infer<typeof resumeStateSchema>;
+export const resumeApi = {
+  save: async (place: ResumePlace) => {
+    await invoke("resume_save", { place });
+  },
+  latest: async () =>
+    resumeStateSchema.nullable().parse(await invoke("resume_latest")),
+};
 export const transferApi = {
   setupOffer: async () =>
     z

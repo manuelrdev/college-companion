@@ -1,4 +1,5 @@
 pub mod ai;
+mod backup;
 mod error;
 mod feature_commands;
 #[cfg(test)]
@@ -540,6 +541,12 @@ fn reveal_native(path: PathBuf) -> Result<()> {
     })
 }
 
+fn fs_recover(support: &std::path::Path) {
+    if std::fs::create_dir_all(support).is_ok() {
+        let _ = backup::recover_missing(support);
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -572,6 +579,9 @@ pub fn run() {
             };
             #[cfg(not(debug_assertions))]
             let test_base: Option<String> = None;
+            // An update must never send the learner back to onboarding: restore any
+            // support pointer that disappeared since the last pre-update snapshot.
+            fs_recover(&support);
             let ai_service = ai::AiService::new(support.clone(), test_base)?;
             app.manage(AiState(Arc::new(Mutex::new(ai_service))));
             let service = VaultService::new(support.clone(), cache)?;
@@ -597,6 +607,8 @@ pub fn run() {
             transfer_commands::sync_resolve,
             transfer_commands::sync_restore,
             transfer_commands::sync_compare,
+            transfer_commands::resume_save,
+            transfer_commands::resume_latest,
             feature_commands::theme_status,
             feature_commands::theme_preview,
             feature_commands::theme_apply,
@@ -618,6 +630,7 @@ pub fn run() {
             feature_commands::memory_ask,
             feature_commands::proposition_save,
             feature_commands::reasoning_chain_save,
+            feature_commands::review_save,
             feature_commands::graph_layout_save,
             feature_commands::source_open,
             feature_commands::session_set_study,

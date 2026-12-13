@@ -462,6 +462,21 @@ pub async fn proposition_save(
     changed(&app, class_id);
     Ok(value)
 }
+/// Persists one FSRS review card computed by the frontend. Returns all cards.
+#[tauri::command]
+pub async fn review_save(
+    class_id: Uuid,
+    card: study::review::ReviewCard,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Vec<study::review::ReviewCard>> {
+    let value = with_service(&state, move |s| {
+        study::review::save(&s.local_context()?, &s.class_path(class_id)?, card)
+    })
+    .await?;
+    changed(&app, class_id);
+    Ok(value)
+}
 #[tauri::command]
 pub async fn reasoning_chain_save(
     class_id: Uuid,

@@ -231,3 +231,39 @@ pub async fn sync_compare(id: Uuid, state: State<'_, AppState>) -> Result<Compar
         Ok(Comparison{path:conflict.path,local,remote,binary:a||b})
     }).await
 }
+
+/// Records where the learner is on this computer for the other computer to offer.
+#[tauri::command]
+pub async fn resume_save(
+    place: sync::resume::ResumeInput,
+    state: State<'_, AppState>,
+) -> Result<()> {
+    with_service(&state, move |service| {
+        let context = service.local_context()?;
+        let library = context.library()?;
+        if !library.classes.iter().any(|m| m.id == place.class_id) {
+            return Err(AppError::new(
+                "unknown_class",
+                "This class is not in the library.",
+            ));
+        }
+        let name = runtime::config(&context)?.device_name;
+        sync::resume::save(&context, &name, place).map(|_| ())
+    })
+    .await
+}
+/// The newest place another computer recorded, when it is newer than this one's.
+#[tauri::command]
+pub async fn resume_latest(
+    state: State<'_, AppState>,
+) -> Result<Option<sync::resume::ResumeState>> {
+    with_service(&state, move |service| {
+        let context = service.local_context()?;
+        let Ok(library) = context.library() else {
+            return Ok(None);
+        };
+        let classes: Vec<Uuid> = library.classes.iter().map(|m| m.id).collect();
+        sync::resume::latest_elsewhere(&context, &classes)
+    })
+    .await
+}

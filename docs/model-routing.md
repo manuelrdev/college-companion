@@ -66,3 +66,33 @@ Portable session JSON lives under `sessions/<uuid>.json` in the selected class. 
 Tests cover explicit Coding, noncoding false positives, sticky intent and pivots, Cheap-only classification, invalid classifier results, all-three-provider streaming, fragmented UTF-8, ignored hidden reasoning, usage merging, cancellation, HTTP failures, incomplete streams, duplicate prevention, setup/disconnect enforcement, schema drift, and stale revision recovery. The native Gemini fixture walkthrough verifies setup, badges, Markdown, Stop, and history.
 
 Live account inference and real-account Keychain persistence remain to be accepted with the owner's in-app connection. Vision-to-Coding media handoff, source citations, ingestion costs, retrieval, and independent-device conflict handling require their later implementations and tests.
+
+## Best model per tier (catalog 2026-12-13.1)
+
+These are recommendations for the four bindings. The app never picks for you: each slot is assigned explicitly, and a model only appears if the connected account lists it. Production builds allow plan connections only (ChatGPT and GitHub Copilot); API-key and Google Cloud OAuth inference is blocked, so the second table applies to development and test builds.
+
+### Plan-only (production)
+
+| Tier | ChatGPT plan | GitHub Copilot plan | Why |
+| --- | --- | --- | --- |
+| Strong | GPT-6.3 Astra (`high`; `xhigh` for proofs) | Claude Opus 5.5 if your Copilot list offers it, else GPT-6.3 Astra | Deepest reasoning for conceptual tutoring, diagnostics, and planning |
+| Coding | GPT-6.2 Sol | Claude Sonnet 5.5 | Strong code explanation and debugging at lower latency |
+| Vision | GPT-6.1 Terra | Claude Sonnet 5.5 or GPT-6.1 Terra | Reliable reading of slides, handwriting, and diagrams |
+| Cheap | GPT-6 Luna | Claude Haiku 5.5 or GPT-6 Luna | Fast, accurate enough for the 1.5 s classifier and extraction |
+
+Copilot premium models draw down the plan's included requests at their multiplier. College Companion refuses Copilot requests when paid overages are enabled or the included quota cannot be verified, so a heavier Strong model spends your allowance faster but never adds charges.
+
+### API and alternative setups (development builds only)
+
+| Tier | Best quality | Best value | Standard price, USD per 1M input / output |
+| --- | --- | --- | --- |
+| Strong | Claude Fable 5.2 | Claude Opus 5.5 | 8 / 40; 4 / 20 |
+| Coding | Claude Opus 5.5 | Claude Sonnet 5.5 or GPT-6.2 Sol | 4 / 20; 2 / 10 |
+| Vision | Gemini 4 Neon | Claude Sonnet 5.5 | 3 / 15; 2 / 10 |
+| Cheap | Claude Haiku 5.5 | GPT-6 Luna | 0.10 / 0.50 (both) |
+
+### Pricing sources and confidence
+
+- Anthropic rates (Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5) are Anthropic's first-party API list prices as of November 2026. Cache reads are the published rates; cache writes use the standard 1.25× five-minute write multiplier. Haiku 5.5's price applies to prompts up to 100K tokens.
+- GPT-6.3 Astra was released December 11, 2026. Its $8 / $40 rate (cache read $0.40) comes from API aggregators and news coverage; OpenAI's own price page did not confirm it at the time of writing. Check it before relying on the estimate. GPT-6.2 Astra stays at `null` (unknown) as before.
+- Gemini 4 sources disagree with each other, so the existing Gemini prices are unchanged. Plan connections show token counts with no invented USD price either way.

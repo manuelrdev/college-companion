@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 560" font-family="-apple-system, 'Segoe UI', Inter, sans-serif" role="img" aria-label="Measure, Plan, Teach, Practice loop and Mac to Windows sync">
+  <title>Learning loop and MacBook to Windows PC sync</title>
+  <defs>
+    <marker id="h" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#b4a1dc"/></marker>
+    <marker id="g" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#7fb8a4"/></marker>
+  </defs>
+  <rect width="1100" height="560" rx="16" fill="#101319"/>
+  <text x="40" y="50" fill="#e8e6f0" font-size="20" font-weight="600">The learning loop</text>
+  <text x="40" y="74" fill="#8a8fa3" font-size="13">Grounded in retrieval, spacing, interleaving, self-explanation.</text>
+  <g font-size="13">
+    <rect x="40" y="100" width="210" height="104" rx="12" fill="#181c25" stroke="#b4a1dc"/>
+    <text x="60" y="130" fill="#b4a1dc" font-size="15" font-weight="600">1 · Measure</text>
+    <text x="60" y="154" fill="#d7d9e3">Pre-test with retrieval</text><text x="60" y="174" fill="#d7d9e3">questions + confidence</text>
+    <rect x="300" y="100" width="210" height="104" rx="12" fill="#181c25" stroke="#b4a1dc"/>
+    <text x="320" y="130" fill="#b4a1dc" font-size="15" font-weight="600">2 · Plan</text>
+    <text x="320" y="154" fill="#d7d9e3">Spaced 1 / 3 / 7 / 14 days,</text><text x="320" y="174" fill="#d7d9e3">interleaved chapters</text>
+    <rect x="300" y="250" width="210" height="104" rx="12" fill="#181c25" stroke="#b4a1dc"/>
+    <text x="320" y="280" fill="#b4a1dc" font-size="15" font-weight="600">3 · Teach</text>
+    <text x="320" y="304" fill="#d7d9e3">Dual coding + why/how</text><text x="320" y="324" fill="#d7d9e3">self-explanation check</text>
+    <rect x="40" y="250" width="210" height="104" rx="12" fill="#181c25" stroke="#b4a1dc"/>
+    <text x="60" y="280" fill="#b4a1dc" font-size="15" font-weight="600">4 · Practice</text>
+    <text x="60" y="304" fill="#d7d9e3">Interleaved transfer,</text><text x="60" y="324" fill="#d7d9e3">attempt before feedback</text>
+  </g>
+  <g stroke="#b4a1dc" stroke-width="2" fill="none">
+    <line x1="252" y1="152" x2="296" y2="152" marker-end="url(#h)"/>
+    <line x1="405" y1="206" x2="405" y2="246" marker-end="url(#h)"/>
+    <line x1="298" y1="302" x2="254" y2="302" marker-end="url(#h)"/>
+    <line x1="145" y1="248" x2="145" y2="208" marker-end="url(#h)"/>
+  </g>
+  <rect x="40" y="384" width="470" height="136" rx="12" fill="#181c25"/>
+  <text x="60" y="414" fill="#e8e6f0" font-size="15" font-weight="600">Review queue (FSRS-5)</text>
+  <text x="60" y="440" fill="#d7d9e3" font-size="13">Each saved idea is a card with stability and difficulty.</text>
+  <text x="60" y="462" fill="#d7d9e3" font-size="13">Confident errors first (hypercorrection), chapters interleaved.</text>
+  <text x="60" y="484" fill="#d7d9e3" font-size="13">Again / Hard / Good / Easy reschedules at 90% retention.</text>
+  <text x="60" y="506" fill="#8a8fa3" font-size="12">Calibration: how often "Certain" answers were right.</text>
+  <!-- sync -->
+  <text x="580" y="50" fill="#e8e6f0" font-size="20" font-weight="600">Start where you stopped</text>
+  <text x="580" y="74" fill="#8a8fa3" font-size="13">One local library on each computer, kept in step.</text>
+  <rect x="580" y="110" width="200" height="130" rx="12" fill="#181c25" stroke="#7fb8a4"/>
+  <text x="600" y="140" fill="#7fb8a4" font-size="15" font-weight="600">MacBook · school</text>
+  <text x="600" y="164" fill="#d7d9e3" font-size="12">Local library vault</text>
+  <text x="600" y="184" fill="#d7d9e3" font-size="12">Keychain credentials</text>
+  <text x="600" y="204" fill="#d7d9e3" font-size="12">resume/&lt;mac&gt;.json</text>
+  <rect x="860" y="110" width="200" height="130" rx="12" fill="#181c25" stroke="#7fb8a4"/>
+  <text x="880" y="140" fill="#7fb8a4" font-size="15" font-weight="600">Windows PC · home</text>
+  <text x="880" y="164" fill="#d7d9e3" font-size="12">Local library vault</text>
+  <text x="880" y="184" fill="#d7d9e3" font-size="12">DPAPI credentials</text>
+  <text x="880" y="204" fill="#d7d9e3" font-size="12">resume/&lt;pc&gt;.json</text>
+  <g stroke="#7fb8a4" stroke-width="2" fill="none">
+    <path d="M782 150 L856 150" marker-end="url(#g)"/>
+    <path d="M858 200 L784 200" marker-end="url(#g)"/>
+  </g>
+  <text x="820" y="140" text-anchor="middle" fill="#8a8fa3" font-size="11">same Wi-Fi</text>
+  <text x="820" y="222" text-anchor="middle" fill="#8a8fa3" font-size="11">LAN peer</text>
+  <rect x="680" y="300" width="280" height="96" rx="12" fill="#181c25" stroke="#2a2f3c" stroke-dasharray="5 4"/>
+  <text x="820" y="328" text-anchor="middle" fill="#e8e6f0" font-size="14" font-weight="600">College Companion Sync</text>
+  <text x="820" y="352" text-anchor="middle" fill="#d7d9e3" font-size="12">iCloud · OneDrive · Google Drive · Dropbox</text>
+  <text x="820" y="374" text-anchor="middle" fill="#8a8fa3" font-size="11">verified snapshot batches when apart</text>
+  <g stroke="#7fb8a4" stroke-width="2" fill="none" stroke-dasharray="6 5">
+    <path d="M680 242 L740 296" marker-end="url(#g)"/>
+    <path d="M960 242 L900 296" marker-end="url(#g)"/>
+  </g>
+  <rect x="580" y="430" width="480" height="90" rx="12" fill="#b4a1dc" fill-opacity="0.12"/>
+  <text x="600" y="460" fill="#e8e6f0" font-size="14" font-weight="600">Resume where you stopped on Home PC</text>
+  <text x="600" y="484" fill="#d7d9e3" font-size="12">Opens the same class, session, chapter, phase, and tab.</text>
+  <text x="600" y="504" fill="#8a8fa3" font-size="12">Secrets and provider sign-ins never leave each computer.</text>
+</svg>

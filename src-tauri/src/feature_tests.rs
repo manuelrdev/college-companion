@@ -681,3 +681,71 @@ fn a_local_edit_during_conflict_review_can_still_be_compared_and_resolved() {
         "a later A edit"
     );
 }
+
+#[test]
+fn review_cards_and_resume_place_reach_the_other_computer_through_the_bridge() {
+    let mut a = Fixture::new();
+    let status = study::memory::save_idea(
+        &a.context,
+        &a.root,
+        study::records::IdeaInput {
+            id: None,
+            expected_revision: None,
+            title: "De Morgan".into(),
+            body: "not (a and b) = (not a) or (not b)".into(),
+            citations: vec![],
+        },
+    )
+    .unwrap();
+    let idea = status.propositions[0].id;
+    let (_temp, b) = a.clone_context();
+    let mut card: study::review::ReviewCard = serde_json::from_value(serde_json::json!({
+        "schemaVersion":1,"propositionId":idea,"chapterId":null,"stability":0.4,"difficulty":7.0,
+        "due":"2026-12-14T09:00:00Z","lastReview":"2026-12-13T09:00:00Z","reps":1,"lapses":1,
+        "lastRating":"again","lastConfidence":"high","hypercorrectionFlag":true,
+        "confidentReviews":1,"confidentCorrect":0,"updatedAt":"2026-12-13T09:00:00Z",
+        "writerDeviceId":Uuid::nil()
+    }))
+    .unwrap();
+    let saved = study::review::save(&a.context, &a.root, card.clone()).unwrap();
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].writer_device_id, a.context.device);
+    // A card for an idea that is not in the class is refused.
+    card.proposition_id = Uuid::new_v4();
+    assert!(study::review::save(&a.context, &a.root, card).is_err());
+    crate::sync::resume::save(
+        &a.context,
+        "School MacBook",
+        crate::sync::resume::ResumeInput {
+            semester_id: None,
+            class_id: a.class,
+            session_id: None,
+            chapter_id: None,
+            phase: study::records::Phase::Practice,
+            workspace_tab: crate::sync::resume::WorkspaceTab::Review,
+        },
+    )
+    .unwrap();
+    let snapshot = engine::snapshot(&a.context, "School MacBook".into()).unwrap();
+    assert!(snapshot.files.keys().any(|p| p.starts_with("resume/")));
+    assert!(snapshot
+        .files
+        .keys()
+        .any(|p| p.contains("/memory/reviews/")));
+    let bridge = a._temp.path().join("bridge");
+    runtime::bridge_publish(&a.context, &bridge, &snapshot).unwrap();
+    for (incoming, objects) in runtime::bridge_batches(&b, &bridge).unwrap() {
+        engine::apply(&b, &incoming, &objects).unwrap();
+    }
+    let class_root = b.root.join(a.relative(""));
+    let cards = study::review::read_all(&class_root).unwrap();
+    assert!(cards[0].hypercorrection_flag);
+    let offered = crate::sync::resume::latest_elsewhere(&b, &[a.class])
+        .unwrap()
+        .unwrap();
+    assert_eq!(offered.device_name, "School MacBook");
+    assert_eq!(
+        offered.place.workspace_tab,
+        crate::sync::resume::WorkspaceTab::Review
+    );
+}

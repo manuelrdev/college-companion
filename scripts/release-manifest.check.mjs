@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { releaseManifest, releasePackages } from "./release-manifest.mjs";
+import {
+  assertCompleteRelease,
+  releaseAssetNames,
+  releaseInstallers,
+  releaseManifest,
+  releasePackages,
+  selectBuiltFile,
+} from "./release-manifest.mjs";
 const packages = releasePackages.map((p) => ({
   ...p,
   signature: "synthetic-signature",
@@ -36,4 +43,44 @@ test("release refuses missing, duplicate, unsigned, unexpected, or prerelease pa
     ]),
   );
   assert.throws(() => releaseManifest("0.7.0-beta.1", "", packages));
+});
+test("every release carries the dmg, both signed updater packages, and latest.json", () => {
+  assert.deepEqual(releaseAssetNames(), [
+    "College-Companion_aarch64.dmg",
+    "College-Companion_aarch64.app.tar.gz",
+    "College-Companion_aarch64.app.tar.gz.sig",
+    "College-Companion_x64-setup.exe",
+    "College-Companion_x64-setup.exe.sig",
+    "latest.json",
+  ]);
+  assert.doesNotThrow(() => assertCompleteRelease(releaseAssetNames()));
+  assert.throws(
+    () =>
+      assertCompleteRelease(
+        releaseAssetNames().filter((n) => !n.endsWith(".dmg")),
+      ),
+    /College-Companion_aarch64\.dmg/,
+  );
+  assert.throws(() =>
+    assertCompleteRelease([...releaseAssetNames(), "latest.json"]),
+  );
+});
+test("built files are found inside bundle subfolders without picking signatures", () => {
+  const files = [
+    "release-artifacts/darwin-aarch64/macos/College Companion.app.tar.gz",
+    "release-artifacts/darwin-aarch64/macos/College Companion.app.tar.gz.sig",
+    "release-artifacts/darwin-aarch64/dmg/College Companion_0.9.0_aarch64.dmg",
+  ];
+  assert.equal(
+    selectBuiltFile(files, releasePackages[0]),
+    "release-artifacts/darwin-aarch64/macos/College Companion.app.tar.gz",
+  );
+  assert.equal(
+    selectBuiltFile(files, releaseInstallers[0]),
+    "release-artifacts/darwin-aarch64/dmg/College Companion_0.9.0_aarch64.dmg",
+  );
+  assert.throws(() => selectBuiltFile(files.slice(1, 2), releasePackages[0]));
+  assert.throws(() =>
+    selectBuiltFile([...files, "other/second.dmg"], releaseInstallers[0]),
+  );
 });

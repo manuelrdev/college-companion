@@ -8,11 +8,21 @@ The updater requires a valid package signature and a signed version matching the
 
 The canonical app is `~/Applications/College Companion.app`. Libraries, profile/class/session files, Keychain credentials, usage records, and local settings live outside that app bundle and are preserved. Unsent chat drafts stay in the webview's existing store, using the same bundle identifier. The app does not scan unrelated directories and delete similarly named apps. Historical private GitHub releases remain recovery artifacts, not installed copies.
 
+### Data safety during updates
+
+Before **Update & restart** replaces anything, the app copies `settings.json`, `ai-settings.json`, `oauth-registration.json`, `device.json`, and `sync-configs/` into `pre-update-backup/` in its support folder (the previous snapshot is replaced only once the new one is complete). If that copy fails, nothing is installed. On every start, any of those files that is missing is restored from the snapshot; existing files are never overwritten. Local `settings.json` accepts and keeps fields added by newer versions, while still refusing a newer schema version.
+
+On Windows the in-app updater runs the installer with `/UPDATE /R /CCPREVIOUS=…`, so NSIS keeps shortcuts, autostart, and app data. When setup retires an older registered installation, it first copies `%APPDATA%\dev.manuelr.college-companion` (except regenerable sync object caches) to a temporary folder, and if the old uninstaller removed `settings.json` it restores the missing files, then deletes the temporary copy.
+
+## Release assets
+
+Every release carries exactly: `College-Companion_aarch64.dmg` (first install on Mac), `College-Companion_aarch64.app.tar.gz` and `.sig` (Mac in-app updates), `College-Companion_x64-setup.exe` and `.sig` (Windows install and updates), and `latest.json`. `scripts/release-manifest.mjs` defines the list and `scripts/publish-release.mjs` refuses to publish if any is missing.
+
 ## Release workflow
 
 1. Run `pnpm release:version patch` or `minor`, and edit `docs/release-notes.txt`.
 2. Run frontend/native checks, commit, and push to main.
-3. After validation succeeds on macOS and Windows, `.github/workflows/macos.yml` builds the Apple Silicon app and Windows x64 installer, signs both using the Actions secret, uploads both packages, their signatures, and a combined manifest to a draft release, then publishes the complete release as latest. Existing version tags are not overwritten.
+3. After validation succeeds on macOS and Windows, `.github/workflows/macos.yml` builds the Apple Silicon app and disk image (`--bundles app,dmg`) and the Windows x64 installer, signs the updater packages using the Actions secret, uploads both packages, their signatures, and a combined manifest to a draft release, then publishes the complete release as latest. Existing version tags are not overwritten.
 4. Verify the workflow and release assets. Installed apps can then receive the update through Settings.
 
 The private signing key is stored at `~/.tauri/college-companion.key` on the development Mac and in GitHub's encrypted `TAURI_SIGNING_PRIVATE_KEY` Actions secret. It must never be printed, committed, or included in a release. Preserve it for future releases. The verification public key is bundled in `tauri.conf.json`. This updater signature is separate from Apple Developer ID/notarization; current local/private builds retain ad-hoc Apple signatures.

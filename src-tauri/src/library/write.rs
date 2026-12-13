@@ -160,7 +160,13 @@ fn tree_inner(root: &Path, relative: &str, result: &mut Vec<Snapshot>, cached: b
 }
 pub fn inventory(root: &Path, library: &Library) -> Result<Vec<Snapshot>> {
     let mut result = vec![];
-    for relative in ["profile.json", "settings.json", "library.json", ".history"] {
+    for relative in [
+        "profile.json",
+        "settings.json",
+        "library.json",
+        ".history",
+        crate::sync::resume::FOLDER,
+    ] {
         if safe_join(root, relative)?.try_exists()? {
             tree_inner(root, relative, &mut result, true)?;
         }

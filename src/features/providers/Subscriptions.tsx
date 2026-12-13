@@ -9,6 +9,9 @@ import {
 } from "lucide-react";
 import {
   aiApi,
+  cleanClientId,
+  githubSetupErrorCodes,
+  isClientIdShape,
   type AiStatus,
   type SubscriptionMethod,
   type SubscriptionSetup,
@@ -99,6 +102,13 @@ export function Subscriptions({
       }
     } catch (e) {
       onError(errorMessage(e));
+      const code =
+        e && typeof e === "object" && "code" in e ? String(e.code) : "";
+      if (
+        method === "copilot" &&
+        (githubSetupErrorCodes as readonly string[]).includes(code)
+      )
+        setPanel("copilot");
     } finally {
       setPending(null);
       setEvent(null);
@@ -138,7 +148,9 @@ export function Subscriptions({
     onError("");
     let configured = false;
     try {
-      setSetup(await aiApi.configureGithub(githubClientId.trim()));
+      const value = await aiApi.configureGithub(cleanClientId(githubClientId));
+      setSetup(value);
+      setGithubClientId(value.githubClientId ?? "");
       configured = true;
     } catch (e) {
       onError(errorMessage(e));
@@ -390,8 +402,19 @@ export function Subscriptions({
                   maxLength={160}
                   placeholder="Client ID from your OAuth app"
                   onChange={(event) => setGithubClientId(event.target.value)}
+                  onBlur={() =>
+                    setGithubClientId(cleanClientId(githubClientId))
+                  }
+                  spellCheck={false}
+                  autoCapitalize="off"
                 />
               </label>
+              {setup?.githubClientIdBuiltIn && (
+                <p className="optional">
+                  This build includes a default Client ID. Saving your own
+                  overrides it on this computer.
+                </p>
+              )}
               <div className="oauth-setup-actions">
                 <button
                   className="text-link"
@@ -401,7 +424,9 @@ export function Subscriptions({
                 </button>
                 <button
                   className="button primary small"
-                  disabled={busy || !githubClientId.trim()}
+                  disabled={
+                    busy || !isClientIdShape(cleanClientId(githubClientId))
+                  }
                   onClick={() => void saveGithub()}
                 >
                   Save & connect

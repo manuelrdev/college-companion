@@ -1,5 +1,6 @@
 pub mod engine;
 pub mod lan;
+pub mod resume;
 pub mod runtime;
 use std::sync::{Arc, OnceLock};
 static WAKE: OnceLock<Arc<tokio::sync::Notify>> = OnceLock::new();

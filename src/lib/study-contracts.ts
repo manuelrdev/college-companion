@@ -54,11 +54,30 @@ export const chainSchema = record.extend({
   citations: z.array(citationSchema),
 });
 export type Chain = z.infer<typeof chainSchema>;
+export const reviewCardSchema = z.object({
+  schemaVersion: z.literal(1),
+  propositionId: z.uuid(),
+  chapterId: z.uuid().nullable(),
+  stability: z.number(),
+  difficulty: z.number(),
+  due: z.string(),
+  lastReview: z.string().nullable(),
+  reps: z.number().int(),
+  lapses: z.number().int(),
+  lastRating: z.enum(["again", "hard", "good", "easy"]).nullable(),
+  lastConfidence: z.enum(["low", "medium", "high"]).nullable(),
+  hypercorrectionFlag: z.boolean(),
+  confidentReviews: z.number().int(),
+  confidentCorrect: z.number().int(),
+  updatedAt: z.string(),
+  writerDeviceId: z.uuid(),
+});
 export const studySchema = z.object({
   chapters: z.array(chapterSchema),
   materials: z.array(materialSchema),
   propositions: z.array(ideaSchema),
   chains: z.array(chainSchema),
+  reviews: z.array(reviewCardSchema).optional().default([]),
   layout: z
     .object({
       positions: z.record(z.string(), z.tuple([z.number(), z.number()])),

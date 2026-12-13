@@ -253,7 +253,31 @@ const subscriptionSetupSchema = z.object({
   googleConfigured: z.boolean(),
   googleProject: z.string().nullable(),
   githubClientId: z.string().nullable(),
+  githubClientIdBuiltIn: z.boolean().optional().default(false),
 });
+/** Trims whitespace and accidental surrounding quotes from a pasted GitHub Client ID. */
+export function cleanClientId(raw: string) {
+  let value = raw.trim();
+  for (;;) {
+    const next = value
+      .replace(
+        /^["'`\u201C\u201D\u2018\u2019]+|["'`\u201C\u201D\u2018\u2019]+$/g,
+        "",
+      )
+      .trim();
+    if (next === value) return value;
+    value = next;
+  }
+}
+export function isClientIdShape(value: string) {
+  return /^[A-Za-z0-9._-]{8,160}$/.test(value);
+}
+/** GitHub errors the learner can fix by correcting the Client ID or OAuth app settings. */
+export const githubSetupErrorCodes = [
+  "oauth_github_client_id",
+  "oauth_github_device_flow_disabled",
+  "oauth_github_unauthorized",
+] as const;
 export type SubscriptionSetup = z.infer<typeof subscriptionSetupSchema>;
 const signInEventSchema = z.object({
   label: z.string(),

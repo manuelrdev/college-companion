@@ -722,3 +722,25 @@ async fn cancellation_and_setup_gate_prevent_extra_requests() {
     );
     assert_eq!(fixture.generations().len(), before);
 }
+
+#[test]
+fn phase_guidance_encodes_the_evidence_based_learning_loop() {
+    use crate::study::records::Phase;
+    let measure = super::phase_guidance(Phase::Measure);
+    assert!(
+        measure.contains("pre-test")
+            && measure.contains("confidence")
+            && measure.contains("hypercorrection")
+    );
+    let plan = super::phase_guidance(Phase::Plan);
+    assert!(plan.contains("1 day, 3 days, 7 days, and 14 days") && plan.contains("interleav"));
+    let teach = super::phase_guidance(Phase::Teach);
+    assert!(
+        teach.contains("dual coding") && teach.contains("Mermaid") && teach.contains("why or how")
+    );
+    let practice = super::phase_guidance(Phase::Practice);
+    assert!(practice.contains("interleaved transfer") && practice.contains("do not reveal"));
+    for phase in [Phase::Measure, Phase::Plan, Phase::Teach, Phase::Practice] {
+        assert!(super::phase_guidance(phase).starts_with("\nCurrent learning phase:"));
+    }
+}

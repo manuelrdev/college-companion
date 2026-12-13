@@ -9,7 +9,13 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
-import { releasePackages, releaseManifest } from "./release-manifest.mjs";
+import {
+  releasePackages,
+  releaseInstallers,
+  releaseManifest,
+  assertCompleteRelease,
+  selectBuiltFile,
+} from "./release-manifest.mjs";
 
 const pkg = JSON.parse(await readFile("package.json", "utf8"));
 const config = JSON.parse(await readFile("src-tauri/tauri.conf.json", "utf8"));
@@ -43,14 +49,14 @@ try {
     { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
   );
   const release = JSON.parse(existing);
-  const expected = [
-    ...releasePackages.flatMap((p) => [p.asset, `${p.asset}.sig`]),
-    "latest.json",
-  ];
-  if (
-    !release.isDraft &&
-    expected.every((name) => release.assets.some((a) => a.name === name))
-  ) {
+  let complete = false;
+  try {
+    assertCompleteRelease(release.assets.map((a) => a.name));
+    complete = true;
+  } catch {
+    complete = false;
+  }
+  if (!release.isDraft && complete) {
     console.log(`Complete release ${tag} already exists; preserving it.`);
     process.exit(0);
   }
@@ -64,27 +70,32 @@ const temporary = await mkdtemp(join(tmpdir(), "college-companion-release-"));
 try {
   const packages = [];
   const uploads = [];
+  // upload-artifact keeps each platform's bundle subfolders (macos/, dmg/, nsis/).
+  const listing = async (directory) =>
+    (await readdir(directory, { recursive: true })).map((name) =>
+      join(directory, name),
+    );
   for (const spec of releasePackages) {
-    const directory = join("release-artifacts", spec.directory);
-    const files = (await readdir(directory)).filter((name) =>
-      name.endsWith(spec.suffix),
+    const source = selectBuiltFile(
+      await listing(join("release-artifacts", spec.directory)),
+      spec,
     );
-    if (files.length !== 1)
-      throw new Error(`Expected one ${spec.platform} package.`);
-    const source = files[0];
-    const signature = (
-      await readFile(join(directory, `${source}.sig`), "utf8")
-    ).trim();
-    await copyFile(join(directory, source), join(temporary, spec.asset));
-    await copyFile(
-      join(directory, `${source}.sig`),
-      join(temporary, `${spec.asset}.sig`),
-    );
+    const signature = (await readFile(`${source}.sig`, "utf8")).trim();
+    await copyFile(source, join(temporary, spec.asset));
+    await copyFile(`${source}.sig`, join(temporary, `${spec.asset}.sig`));
     uploads.push(
       join(temporary, spec.asset),
       join(temporary, `${spec.asset}.sig`),
     );
     packages.push({ ...spec, signature });
+  }
+  for (const spec of releaseInstallers) {
+    const source = selectBuiltFile(
+      await listing(join("release-artifacts", spec.directory)),
+      spec,
+    );
+    await copyFile(source, join(temporary, spec.asset));
+    uploads.push(join(temporary, spec.asset));
   }
   const manifest = releaseManifest(
     pkg.version,
@@ -96,6 +107,7 @@ try {
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
   uploads.push(join(temporary, "latest.json"));
+  assertCompleteRelease(uploads.map((file) => file.split(/[\\/]/).pop()));
   gh([
     "release",
     "create",

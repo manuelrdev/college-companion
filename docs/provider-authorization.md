@@ -31,6 +31,10 @@ The client secret is copied into Keychain; it does not appear in app settings or
 
 ## GitHub Copilot
 
+Release builds can ship a default Client ID: the workflow passes the repository variable `COLLEGE_COMPANION_GITHUB_CLIENT_ID` into the build, where `option_env!` bakes it in. A Client ID is public, not a secret. A Client ID saved in the setup panel (`oauth-registration.json`) overrides the built-in one on that computer. Pasted values are trimmed and surrounding quotes removed in both the UI and Rust. Device Flow requests send a `CollegeCompanion/<version>` User-Agent, and GitHub's error codes are shown as specific messages: `device_flow_disabled` (turn on Enable Device Flow), `incorrect_client_credentials` or a 404 (wrong Client ID), `unauthorized_client` (not a Device Flow OAuth App), and `expired_token` (start again). Those setup errors reopen the Client ID panel.
+
+To use your own OAuth App instead:
+
 1. Register an OAuth app in your GitHub developer settings named **College Companion**.
 2. Use `https://github.com/manuelrdev/college-companion` as its homepage and `http://127.0.0.1:1455/auth/callback` as its callback URL.
 3. Enable **Device flow** in the app settings and keep **Expire user access tokens** enabled. Copy the public Client ID; a client secret is not required for device authorization. Expiring tokens refresh through GitHub with rotating credentials in Keychain; legacy non-expiring device grants are also accepted.

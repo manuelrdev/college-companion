@@ -5,6 +5,7 @@ import {
   jobSchema,
   citationSchema,
   sourceViewSchema,
+  reviewCardSchema,
   type Phase,
   type Citation,
 } from "./study-contracts";
@@ -15,7 +16,12 @@ import {
   type ChatEvent,
 } from "./ai";
 import type { SearchScope } from "./contracts";
+import type { ReviewCard } from "./fsrs";
 export const studyApi = {
+  saveReview: async (classId: string, card: ReviewCard) =>
+    reviewCardSchema
+      .array()
+      .parse(await invoke("review_save", { classId, card })),
   status: async (classId: string) =>
     studySchema.parse(await invoke("study_status", { classId })),
   chapter: async (

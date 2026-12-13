@@ -47,6 +47,18 @@ export function StudyChips({
             false,
           ],
           [
+            "Interleaved retrieval drill",
+            "Run an interleaved retrieval drill: ask me one question at a time that mixes the current chapter with earlier chapters, without telling me which chapter each comes from. Ask for my answer and my confidence (low, medium, or high) before giving feedback. Prioritize anything I answered confidently but wrongly. Ask which chapters to include if you lack material.",
+            "practice",
+            true,
+          ],
+          [
+            "Feynman self-explanation",
+            "Help me do a Feynman self-explanation: ask me to explain the current concept in plain words, as if to someone new to it. Do not explain it first. Then point out gaps, vague words, or jumps in my explanation with why and how questions, and have me refine it until it is accurate. Ask which concept if none is selected.",
+            "teach",
+            false,
+          ],
+          [
             "Explain with a diagram",
             "Explain the topic I am studying using a clear Mermaid diagram, a small example, and one check question. Ask which topic if none is selected.",
             "teach",

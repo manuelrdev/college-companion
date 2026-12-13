@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Avatar } from "../components/Avatar";
 import {
   Archive,
   ArrowRight,
@@ -56,6 +57,10 @@ import type { Citation } from "../lib/study-contracts";
 import type { SearchScope } from "../lib/contracts";
 import { listen } from "@tauri-apps/api/event";
 import { ChatWorkspace } from "../features/chat/ChatWorkspace";
+import { ReviewWorkspace } from "../features/study/ReviewWorkspace";
+import { ResumeBanner, useRecordPlace } from "../features/sync/ResumeBanner";
+import type { ResumeState, WorkspaceTab } from "../lib/transfer";
+import type { Phase } from "../lib/study-contracts";
 import { useAppearance } from "../features/themes/ThemeProvider";
 import { Settings } from "../features/settings/Settings";
 import {
@@ -73,7 +78,7 @@ const preview: Bootstrap = {
   classes: [],
   activeClassId: null,
   warnings: [],
-  appVersion: "0.8.1",
+  appVersion: "0.9.0",
   libraryId: null,
   semesters: [],
   activeSemesterId: null,
@@ -107,9 +112,16 @@ export default function App() {
   const [view, setView] = useState<
     "library" | "graph" | "archive" | "search" | "memory"
   >("graph");
-  const [workspaceTab, setWorkspaceTab] = useState<
-    "sessions" | "chapters" | "ideas"
-  >("sessions");
+  const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>("sessions");
+  // Where the learner is in the open class, for "start where I stopped".
+  const [place, setPlace] = useState<{
+    classId: string;
+    sessionId: string | null;
+    chapterId: string | null;
+    phase: Phase;
+  } | null>(null);
+  const [resumeHint, setResumeHint] = useState<ResumeState | null>(null);
+  const [chatNonce, setChatNonce] = useState(0);
   const [source, setSource] = useState<Citation | null>(null);
   const [guide, setGuide] = useState(false);
   const [settingsTab, setSettingsTab] = useState("updates");
@@ -237,6 +249,39 @@ export default function App() {
     }
   }
   const active = data?.classes.find((item) => item.id === data.activeClassId);
+  useRecordPlace(
+    data && active && view === "graph" && !data.migrationRequired
+      ? {
+          semesterId: active.semesterId,
+          classId: active.id,
+          sessionId: place?.classId === active.id ? place.sessionId : null,
+          chapterId: place?.classId === active.id ? place.chapterId : null,
+          phase: place?.classId === active.id ? place.phase : "measure",
+          workspaceTab,
+        }
+      : null,
+  );
+  /** Opens the exact class, session, chapter, phase, and tab from another computer. */
+  async function resumeFrom(state: ResumeState) {
+    if (!data) return;
+    if (state.semesterId) {
+      if (data.selfStudy || data.activeSemesterId !== state.semesterId)
+        if (!(await run(() => api.selectSemester(state.semesterId!)))) return;
+    } else if (!data.selfStudy) {
+      if (!(await run(() => api.selectWorkspace(null)))) return;
+    }
+    try {
+      localStorage.setItem(
+        "college-companion-active-session:" + state.classId,
+        state.sessionId ?? "new",
+      );
+    } catch {}
+    if (!(await run(() => api.selectClass(state.classId)))) return;
+    setView("graph");
+    setWorkspaceTab(state.workspaceTab);
+    setResumeHint(state.workspaceTab === "sessions" ? state : null);
+    setChatNonce((n) => n + 1);
+  }
 
   if (!data)
     return (
@@ -298,9 +343,11 @@ export default function App() {
         <div className="sidebar-titlebar" data-tauri-drag-region />
         <Brand compact />
         <div className="workspace-label">
-          <span className="workspace-avatar">
-            {profile.name.charAt(0).toUpperCase()}
-          </span>
+          <Avatar
+            className="workspace-avatar"
+            name={profile.name}
+            url={profile.avatarDataUrl}
+          />
           <span>
             {profile.name.split(" ")[0]}’s workspace
             <small>Personal library</small>
@@ -448,9 +495,11 @@ export default function App() {
             disabled={busy}
             onClick={() => setDialog("profile")}
           >
-            <span className="profile-avatar">
-              {profile.name.charAt(0).toUpperCase()}
-            </span>
+            <Avatar
+              className="profile-avatar"
+              name={profile.name}
+              url={profile.avatarDataUrl}
+            />
             <span>
               {profile.name}
               <small>{levelLabels[profile.academicLevel]}</small>
@@ -539,6 +588,12 @@ export default function App() {
             </button>
           </div>
         )}
+        <ResumeBanner
+          libraryId={data.libraryId}
+          busy={busy}
+          classTitle={(id) => data.classes.find((c) => c.id === id)?.title}
+          onResume={(state) => void resumeFrom(state)}
+        />
         {data.warnings.length > 0 && (
           <div className="workspace-warning notice warning" role="status">
             {data.warnings.join(" ")}
@@ -789,6 +844,7 @@ export default function App() {
                     ["sessions", "Learning sessions"],
                     ["chapters", "Chapters"],
                     ["ideas", "Knowledge graph"],
+                    ["review", "Review queue"],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -820,6 +876,8 @@ export default function App() {
                   void refresh();
                 }}
               />
+            ) : workspaceTab === "review" ? (
+              <ReviewWorkspace key={active.id} classroom={active} />
             ) : workspaceTab === "ideas" ? (
               <GraphWorkspace
                 classroom={active}
@@ -828,7 +886,7 @@ export default function App() {
               />
             ) : (
               <ChatWorkspace
-                key={active.id}
+                key={`${active.id}:${chatNonce}`}
                 classroom={active}
                 status={aiStatus}
                 onSetup={() => setDialog("models")}
@@ -837,6 +895,17 @@ export default function App() {
                 onSource={setSource}
                 seed={chatSeed}
                 onSeedUsed={() => setChatSeed(null)}
+                onPlace={(value) => setPlace({ classId: active.id, ...value })}
+                resume={
+                  resumeHint?.classId === active.id
+                    ? {
+                        sessionId: resumeHint.sessionId,
+                        chapterId: resumeHint.chapterId,
+                        phase: resumeHint.phase,
+                      }
+                    : null
+                }
+                onResumeApplied={() => setResumeHint(null)}
               />
             )}
             <footer className="class-footer">

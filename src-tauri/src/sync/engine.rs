@@ -88,6 +88,7 @@ pub fn allowed_path(path: &str) -> bool {
         || path.starts_with("semesters/")
         || path.starts_with("self-study/")
         || path.starts_with(".history/")
+        || super::resume::is_resume_path(path)
 }
 pub fn validate(snapshot: &Snapshot) -> Result<()> {
     if snapshot.schema_version != 1
@@ -420,7 +421,13 @@ fn validate_content(relative: &str, source: &Path) -> Result<()> {
     if relative.contains("/.history/") || relative.starts_with(".history/") {
         return Ok(());
     }
-    if relative.ends_with("/chapter.json") {
+    if super::resume::is_resume_path(relative) {
+        let record: super::resume::ResumeState = read_json_limited(source, &[1], 64 * 1024)?;
+        record.validate()?;
+        if format!("resume/{}.json", record.device_id) != relative {
+            return Err(invalid("A resume record has a mismatched device identity."));
+        }
+    } else if relative.ends_with("/chapter.json") {
         let record: Chapter = crate::storage::read_json(source)?;
         record.validate()?;
     } else if relative.ends_with(".json") {
@@ -432,6 +439,10 @@ fn validate_content(relative: &str, source: &Path) -> Result<()> {
             record.validate()?;
         } else if relative.contains("/memory/propositions/") {
             let record: Proposition = crate::storage::read_json(source)?;
+            record.validate()?;
+        } else if relative.contains("/memory/reviews/") {
+            let record: crate::study::review::ReviewCard =
+                read_json_limited(source, &[1], 64 * 1024)?;
             record.validate()?;
         } else if relative.contains("/memory/chains/") {
             let record: ReasoningChain = crate::storage::read_json(source)?;

@@ -2,6 +2,7 @@ pub mod jobs;
 pub mod media;
 pub mod memory;
 pub mod records;
+pub mod review;
 
 use crate::{
     error::{AppError, Result},
@@ -104,6 +105,7 @@ pub fn status(root: &Path) -> Result<StudyStatus> {
         materials: read_folder(root, "materials/records")?,
         propositions: read_folder(root, "memory/propositions")?,
         chains: read_folder(root, "memory/chains")?,
+        reviews: review::read_all(root)?,
         layout: if safe_join(root, "memory/graph-layout.json")?.try_exists()? {
             read_json(&safe_join(root, "memory/graph-layout.json")?)?
         } else {

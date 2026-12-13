@@ -8,6 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $product = 'College Companion'
 $binary = 'college-companion.exe'
+$bundleId = 'dev.manuelr.college-companion'
 
 function Get-FullPath([string]$Value) {
   if (!$Value) { throw 'A local app installation path is invalid.' }
@@ -149,6 +150,40 @@ function Invoke-PreviousUninstaller($Entry) {
     Remove-EmptyProgramDirectory $Entry.Root
   }
 }
+# Older uninstallers (for example 0.7.2) could remove %APPDATA%\<bundle id> even
+# during an upgrade. Copy it aside first. Regenerable sync object caches are skipped.
+function Backup-AppData {
+  if (!$env:APPDATA) { return $null }
+  $source = Join-Path $env:APPDATA $bundleId
+  if (!(Test-Path -LiteralPath $source -PathType Container)) { return $null }
+  if ((Get-Item -LiteralPath $source -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) { return $null }
+  $target = Join-Path ([IO.Path]::GetTempPath()) ("college-companion-appdata-" + [guid]::NewGuid().ToString('N'))
+  $null = New-Item -ItemType Directory -Path $target
+  $prefix = (Get-FullPath $source).Length + 1
+  foreach ($file in Get-ChildItem -LiteralPath $source -Recurse -File -Force) {
+    $relative = $file.FullName.Substring($prefix)
+    if ($relative -match '(^|\\)(objects|cache)(\\|$)') { continue }
+    $destination = Join-Path $target $relative
+    $null = New-Item -ItemType Directory -Force -Path ([IO.Path]::GetDirectoryName($destination))
+    Copy-Item -LiteralPath $file.FullName -Destination $destination -Force
+  }
+  return [pscustomobject]@{ Source = $source; Backup = $target }
+}
+# Restores only files that are now missing, and only when settings.json was removed.
+function Restore-AppData($Saved) {
+  if ($null -eq $Saved) { return $false }
+  if (Test-Path -LiteralPath (Join-Path $Saved.Source 'settings.json') -PathType Leaf) { return $false }
+  if (!(Test-Path -LiteralPath (Join-Path $Saved.Backup 'settings.json') -PathType Leaf)) { return $false }
+  $prefix = (Get-FullPath $Saved.Backup).Length + 1
+  foreach ($file in Get-ChildItem -LiteralPath $Saved.Backup -Recurse -File -Force) {
+    $destination = Join-Path $Saved.Source $file.FullName.Substring($prefix)
+    if (Test-Path -LiteralPath $destination) { continue }
+    $null = New-Item -ItemType Directory -Force -Path ([IO.Path]::GetDirectoryName($destination))
+    Copy-Item -LiteralPath $file.FullName -Destination $destination
+  }
+  if (!(Test-Path -LiteralPath (Join-Path $Saved.Source 'settings.json') -PathType Leaf)) { throw "Local settings could not be restored after removing the old app. A copy is kept at $($Saved.Backup)." }
+  return $true
+}
 function Invoke-InstallationCleanup {
   $canonical = Get-FullPath (Join-Path $env:LOCALAPPDATA $product)
   if ((Get-FullPath $InstallDirectory) -ne $canonical) { throw 'Setup must install in the canonical per-user College Companion folder.' }
@@ -176,7 +211,16 @@ function Invoke-InstallationCleanup {
   Assert-NoRunningApp $all
   Update-OwnedShortcuts $all $canonical
   # Complete discovery and safety checks before removing any program files.
-  foreach ($entry in $registered) { Invoke-PreviousUninstaller $entry }
+  $saved = if ($registered.Count -gt 0) { Backup-AppData } else { $null }
+  try {
+    foreach ($entry in $registered) { Invoke-PreviousUninstaller $entry }
+  } finally {
+    $restored = Restore-AppData $saved
+  }
+  if ($null -ne $saved) {
+    Remove-Item -LiteralPath $saved.Backup -Recurse -Force -ErrorAction SilentlyContinue
+    if ($restored) { Write-Output 'Restored local settings removed by an older uninstaller.' }
+  }
   foreach ($file in ($portable | Sort-Object -Unique)) {
     # An unregistered copy has no trusted resource inventory. Remove its verified
     # main executable only, leaving all surrounding user files untouched.

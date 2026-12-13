@@ -1,0 +1,88 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ResumeState",
+  "description": "What the frontend reports. The device identity and time are added natively.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 1
+    },
+    "deviceId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "deviceName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "semesterId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "classId": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "sessionId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "chapterId": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid"
+    },
+    "phase": {
+      "$ref": "#/$defs/Phase"
+    },
+    "workspaceTab": {
+      "$ref": "#/$defs/WorkspaceTab"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "deviceId",
+    "deviceName",
+    "updatedAt",
+    "classId",
+    "phase",
+    "workspaceTab"
+  ],
+  "$defs": {
+    "Phase": {
+      "type": "string",
+      "enum": [
+        "measure",
+        "plan",
+        "teach",
+        "practice"
+      ]
+    },
+    "WorkspaceTab": {
+      "type": "string",
+      "enum": [
+        "sessions",
+        "chapters",
+        "ideas",
+        "review"
+      ]
+    }
+  }
+}

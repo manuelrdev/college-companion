@@ -16,6 +16,10 @@ use zeroize::Zeroize;
 
 const RESOURCE: &str = "https://api.openai.com/v1";
 const GOOGLE_SCOPE: &str = "https://www.googleapis.com/auth/generative-language.retriever";
+/// Optional public Client ID baked in at build time (GitHub Actions repository
+/// variable). A Client ID is not a secret; a saved override always wins.
+const BUILT_IN_GITHUB_CLIENT_ID: Option<&str> = option_env!("COLLEGE_COMPANION_GITHUB_CLIENT_ID");
+const GITHUB_USER_AGENT: &str = concat!("CollegeCompanion/", env!("CARGO_PKG_VERSION"));
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Tokens {
     pub kind: AuthMethod,
@@ -65,6 +69,8 @@ pub struct Setup {
     pub google_configured: bool,
     pub google_project: Option<String>,
     pub github_client_id: Option<String>,
+    /// True when the Client ID in use came from this build rather than a saved override.
+    pub github_client_id_built_in: bool,
 }
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -123,27 +129,137 @@ fn read_config(support: &Path) -> Result<Config> {
 fn save_config(support: &Path, config: &Config) -> Result<()> {
     atomic_json(&support.join("oauth-registration.json"), config, true)
 }
+/// Removes surrounding whitespace and accidental quotes from a pasted Client ID.
+/// Returns None unless the remainder looks like a GitHub OAuth Client ID.
+pub(crate) fn sanitize_client_id(raw: &str) -> Option<String> {
+    const QUOTES: &[char] = &[
+        '"', '\'', '`', '\u{201C}', '\u{201D}', '\u{2018}', '\u{2019}',
+    ];
+    let mut value = raw.trim();
+    loop {
+        let next = value.trim_matches(QUOTES).trim();
+        if next == value {
+            break;
+        }
+        value = next;
+    }
+    (value.len() >= 8
+        && value.len() <= 160
+        && value
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c)))
+    .then(|| value.to_owned())
+}
+/// A valid saved override wins; otherwise the build's default Client ID is used.
+fn resolve_github_client_id(saved: Option<&str>, built_in: Option<&str>) -> Option<(String, bool)> {
+    saved
+        .and_then(sanitize_client_id)
+        .map(|id| (id, false))
+        .or_else(|| built_in.and_then(sanitize_client_id).map(|id| (id, true)))
+}
+fn github_client_id(config: &Config) -> Option<(String, bool)> {
+    resolve_github_client_id(
+        config.github_client_id.as_deref(),
+        BUILT_IN_GITHUB_CLIENT_ID,
+    )
+}
+/// Turns GitHub's OAuth error codes into actionable messages instead of a generic failure.
+fn github_device_error(code: &str, description: Option<&str>) -> AppError {
+    match code {
+        "access_denied" => denied(),
+        "expired_token" => AppError::new(
+            "oauth_github_expired",
+            "The GitHub code expired before it was approved. Click Connect to get a new code.",
+        ),
+        "device_flow_disabled" => AppError::new(
+            "oauth_github_device_flow_disabled",
+            "Device Flow is turned off for this GitHub OAuth app. On GitHub open Settings → Developer settings → OAuth Apps → your app, check “Enable Device Flow”, save, then click Connect again.",
+        ),
+        "incorrect_client_credentials" | "Not Found" => AppError::new(
+            "oauth_github_client_id",
+            "GitHub did not recognize this Client ID. Copy the Client ID (not a client secret) from your OAuth app's settings page, save it here, and connect again.",
+        ),
+        "unauthorized_client" => AppError::new(
+            "oauth_github_unauthorized",
+            "GitHub refused this app for Device Flow. Use a GitHub OAuth App (not a GitHub App) with “Enable Device Flow” checked, then connect again.",
+        ),
+        "unsupported_grant_type" | "incorrect_device_code" => AppError::new(
+            "oauth_github_protocol",
+            "GitHub rejected the sign-in request. Click Connect to start a fresh authorization.",
+        ),
+        other => {
+            let detail: String = description
+                .unwrap_or(other)
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(200)
+                .collect();
+            AppError::new(
+                "oauth_github_failed",
+                format!("GitHub could not authorize College Companion: {detail}. Your existing connections were preserved."),
+            )
+        }
+    }
+}
+/// Reads a GitHub OAuth JSON reply. GitHub reports device-flow problems as an
+/// `error` field, sometimes with a non-success HTTP status, so read both.
+async fn github_json(response: reqwest::Response) -> Result<Value> {
+    let status = response.status();
+    let mut data = vec![];
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|_| auth_error())?;
+        if data.len() + chunk.len() > 512_000 {
+            return Err(auth_error());
+        }
+        data.extend_from_slice(&chunk);
+    }
+    let value: Option<Value> = serde_json::from_slice(&data).ok();
+    github_reply(status.as_u16(), value)
+}
+fn github_reply(status: u16, value: Option<Value>) -> Result<Value> {
+    let error = value.as_ref().and_then(|v| {
+        v["error"]
+            .as_str()
+            .or_else(|| v["message"].as_str().filter(|_| status >= 400))
+            .map(|code| {
+                (
+                    code.to_owned(),
+                    v["error_description"].as_str().map(str::to_owned),
+                )
+            })
+    });
+    match (error, value) {
+        // Polling codes are handled by the caller, not reported as failures.
+        (Some((code, _)), Some(value))
+            if code == "authorization_pending" || code == "slow_down" =>
+        {
+            Ok(value)
+        }
+        (Some((code, description)), _) => Err(github_device_error(&code, description.as_deref())),
+        (None, _) if status == 404 => Err(github_device_error("Not Found", None)),
+        (None, Some(value)) if (200..300).contains(&status) => Ok(value),
+        _ => Err(auth_error()),
+    }
+}
 pub fn setup(service: &AiService) -> Result<Setup> {
     let c = read_config(&service.support)?;
+    let github = github_client_id(&c);
     Ok(Setup {
         google_configured: c.google.is_some(),
         google_project: c.google.map(|g| g.project),
-        github_client_id: c.github_client_id,
+        github_client_id_built_in: github.as_ref().is_some_and(|(_, built_in)| *built_in),
+        github_client_id: github.map(|(id, _)| id),
     })
 }
 pub fn configure_github(service: &mut AiService, client_id: String) -> Result<Setup> {
     service.idle()?;
-    if client_id.len() < 8
-        || client_id.len() > 160
-        || !client_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
-    {
-        return Err(AppError::new(
+    let client_id = sanitize_client_id(&client_id).ok_or_else(|| {
+        AppError::new(
             "validation",
-            "Enter the Client ID from your College Companion GitHub OAuth app.",
-        ));
-    }
+            "Enter the Client ID from your College Companion GitHub OAuth app. It looks like Ov23li… or Iv1.… and has no spaces.",
+        )
+    })?;
     let mut config = read_config(&service.support)?;
     config.github_client_id = Some(client_id);
     save_config(&service.support, &config)?;
@@ -609,11 +725,18 @@ async fn github_sign_in(
     cancel: &CancellationToken,
     events: &Channel<SignInEvent>,
 ) -> Result<Tokens> {
-    let client_id=read_config(&lock(service)?.support)?.github_client_id.ok_or_else(||AppError::new("oauth_setup","Register a GitHub OAuth app, enable its Device flow, then save its Client ID here."))?;
+    let (client_id, _) =
+        github_client_id(&read_config(&lock(service)?.support)?).ok_or_else(|| {
+            AppError::new(
+            "oauth_setup",
+            "Register a GitHub OAuth app, enable its Device flow, then save its Client ID here.",
+        )
+        })?;
     let http = client()?;
-    let value = json_response(
+    let value = github_json(
         http.post("https://github.com/login/device/code")
             .header("Accept", "application/json")
+            .header("User-Agent", GITHUB_USER_AGENT)
             .form(&[
                 ("client_id", client_id.as_str()),
                 ("scope", "read:user copilot"),
@@ -638,12 +761,13 @@ async fn github_sign_in(
     let start = Instant::now();
     let granted = loop {
         if start.elapsed() > Duration::from_secs(600) {
-            return Err(denied());
+            return Err(github_device_error("expired_token", None));
         }
         tokio::select! {_=cancel.cancelled()=>return Err(denied()),_=tokio::time::sleep(Duration::from_secs(interval))=>{}}
-        let value = json_response(
+        let value = github_json(
             http.post("https://github.com/login/oauth/access_token")
                 .header("Accept", "application/json")
+                .header("User-Agent", GITHUB_USER_AGENT)
                 .form(&[
                     ("client_id", client_id.as_str()),
                     ("device_code", device),
@@ -657,11 +781,13 @@ async fn github_sign_in(
         match value["error"].as_str() {
             Some("authorization_pending") => continue,
             Some("slow_down") => {
-                interval = (interval + 5).min(60);
+                interval = value["interval"]
+                    .as_u64()
+                    .unwrap_or(interval + 5)
+                    .clamp(interval, 60);
                 continue;
             }
-            Some("access_denied" | "expired_token") => return Err(denied()),
-            Some(_) => return Err(auth_error()),
+            Some(code) => return Err(github_device_error(code, None)),
             None => break value,
         }
     };
@@ -669,7 +795,7 @@ async fn github_sign_in(
     let identity = json_response(
         http.get("https://api.github.com/user")
             .bearer_auth(access)
-            .header("User-Agent", "CollegeCompanion")
+            .header("User-Agent", GITHUB_USER_AGENT)
             .send()
             .await
             .map_err(|_| auth_error())?,
@@ -1043,5 +1169,134 @@ mod tests {
             .code,
             "oauth_canceled"
         );
+    }
+    #[test]
+    fn github_client_id_is_trimmed_unquoted_and_validated() {
+        for raw in [
+            "Ov23liAbCdEf123456",
+            "  Ov23liAbCdEf123456\n",
+            "\"Ov23liAbCdEf123456\"",
+            "'Ov23liAbCdEf123456'",
+            " \u{201C}Ov23liAbCdEf123456\u{201D} ",
+            "`\"Ov23liAbCdEf123456\"`",
+        ] {
+            assert_eq!(
+                sanitize_client_id(raw).as_deref(),
+                Some("Ov23liAbCdEf123456"),
+                "{raw:?}"
+            );
+        }
+        assert_eq!(
+            sanitize_client_id("Iv1.abcdef0123456789").as_deref(),
+            Some("Iv1.abcdef0123456789")
+        );
+        for raw in [
+            "",
+            "   ",
+            "\"\"",
+            "short",
+            "has space inside",
+            "secret=abc12345",
+            &"x".repeat(161),
+        ] {
+            assert!(sanitize_client_id(raw).is_none(), "{raw:?}");
+        }
+    }
+    #[test]
+    fn saved_client_id_overrides_the_built_in_default() {
+        assert_eq!(resolve_github_client_id(None, None), None);
+        assert_eq!(
+            resolve_github_client_id(None, Some("Ov23liBuiltIn0001")),
+            Some(("Ov23liBuiltIn0001".into(), true))
+        );
+        assert_eq!(
+            resolve_github_client_id(Some(" \"Ov23liSaved00001\" "), Some("Ov23liBuiltIn0001")),
+            Some(("Ov23liSaved00001".into(), false))
+        );
+        // A damaged saved value falls back to the build default instead of blocking sign-in.
+        assert_eq!(
+            resolve_github_client_id(Some("not valid!"), Some("Ov23liBuiltIn0001")),
+            Some(("Ov23liBuiltIn0001".into(), true))
+        );
+        assert_eq!(
+            resolve_github_client_id(Some("not valid!"), Some("  ")),
+            None
+        );
+    }
+    #[test]
+    fn configure_github_saves_a_sanitized_override() {
+        let support = tempfile::tempdir().unwrap();
+        let mut service =
+            AiService::new(support.path().into(), Some("http://127.0.0.1:9".into())).unwrap();
+        let setup = configure_github(&mut service, "  \"Ov23liSaved00001\"\n".into()).unwrap();
+        assert_eq!(setup.github_client_id.as_deref(), Some("Ov23liSaved00001"));
+        assert!(!setup.github_client_id_built_in);
+        assert_eq!(
+            read_config(support.path())
+                .unwrap()
+                .github_client_id
+                .as_deref(),
+            Some("Ov23liSaved00001")
+        );
+        assert_eq!(
+            configure_github(&mut service, "two words".into())
+                .err()
+                .unwrap()
+                .code,
+            "validation"
+        );
+    }
+    #[test]
+    fn github_device_flow_errors_are_specific_and_actionable() {
+        let code = |status: u16, body: serde_json::Value| {
+            github_reply(status, Some(body)).unwrap_err().code
+        };
+        assert_eq!(
+            code(
+                200,
+                serde_json::json!({"error":"device_flow_disabled","error_description":"Device Flow must be explicitly enabled for this App"})
+            ),
+            "oauth_github_device_flow_disabled"
+        );
+        assert_eq!(
+            code(
+                200,
+                serde_json::json!({"error":"incorrect_client_credentials"})
+            ),
+            "oauth_github_client_id"
+        );
+        assert_eq!(
+            code(400, serde_json::json!({"error":"unauthorized_client"})),
+            "oauth_github_unauthorized"
+        );
+        assert_eq!(
+            code(200, serde_json::json!({"error":"access_denied"})),
+            "oauth_canceled"
+        );
+        assert_eq!(
+            code(200, serde_json::json!({"error":"expired_token"})),
+            "oauth_github_expired"
+        );
+        assert_eq!(
+            code(404, serde_json::json!({"message":"Not Found"})),
+            "oauth_github_client_id"
+        );
+        assert_eq!(
+            github_reply(404, None).unwrap_err().code,
+            "oauth_github_client_id"
+        );
+        assert_eq!(github_reply(500, None).unwrap_err().code, "oauth_failed");
+        let unknown = github_reply(200, Some(serde_json::json!({"error":"something_new","error_description":"Detail\u{0007} here"}))).unwrap_err();
+        assert_eq!(unknown.code, "oauth_github_failed");
+        assert!(unknown.message.contains("Detail here"));
+        // Polling states pass through to the caller's loop.
+        for pending in ["authorization_pending", "slow_down"] {
+            assert_eq!(
+                github_reply(200, Some(serde_json::json!({"error":pending}))).unwrap()["error"],
+                pending
+            );
+        }
+        let granted = serde_json::json!({"access_token":"t","token_type":"bearer","scope":"copilot,read:user"});
+        assert_eq!(github_reply(200, Some(granted.clone())).unwrap(), granted);
     }
 }

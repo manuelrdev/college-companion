@@ -275,6 +275,17 @@ fn installer_origin_argument(path: &std::path::Path) -> Result<String> {
     ))
 }
 
+/// NSIS arguments for an in-app update: always update mode, relaunch, and the
+/// verified location of the copy being replaced.
+#[cfg(any(test, target_os = "windows"))]
+fn windows_installer_args(previous: &std::path::Path) -> Result<Vec<String>> {
+    Ok(vec![
+        "/UPDATE".to_string(),
+        "/R".to_string(),
+        installer_origin_argument(previous)?,
+    ])
+}
+
 pub async fn check(app: &AppHandle, state: &UpdateState) -> Result<CheckResult> {
     let _busy = state.claim()?;
     packaged_app()?;
@@ -316,10 +327,10 @@ pub async fn check(app: &AppHandle, state: &UpdateState) -> Result<CheckResult> 
         #[cfg(target_os = "windows")]
         // Supply /R ourselves so internal installer arguments are placed before
         // any /ARGS forwarding. They must never become persistent app arguments.
-        let builder = builder.restart_after_install(false).installer_args([
-            "/R".to_string(),
-            installer_origin_argument(&packaged_app()?)?,
-        ]);
+        // /UPDATE keeps NSIS in update mode: shortcuts, autostart and app data stay.
+        let builder = builder
+            .restart_after_install(false)
+            .installer_args(windows_installer_args(&packaged_app()?)?);
         let update = builder
             .build()
             .map_err(|_| invalid())?
@@ -358,7 +369,11 @@ pub async fn install(
             "The selected update changed. Check for updates again.",
         ));
     }
-    ai::lock(&ai_service)?.begin_maintenance()?;
+    let support = {
+        let mut service = ai::lock(&ai_service)?;
+        service.begin_maintenance()?;
+        service.support().to_owned()
+    };
     let _maintenance = Maintenance(ai_service);
     let _ = channel.send(Progress {
         stage: "downloading",
@@ -380,6 +395,12 @@ pub async fn install(
         total: pending.asset.size,
     });
     pending.update.verify(&bytes).map_err(|_| error("update_signature", "The update signature could not be verified. Nothing was installed. Check for updates again."))?;
+    // Snapshot local pointers before anything is replaced. If this fails, nothing is installed.
+    let current = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || crate::backup::snapshot(&support, &current))
+        .await
+        .map_err(|_| unavailable())?
+        .map_err(|_| error("update_backup", "Local settings could not be backed up, so the update was not installed. Check free disk space and try again."))?;
     let _ = channel.send(Progress {
         stage: "installing",
         downloaded: bytes.len() as u64,
@@ -489,6 +510,16 @@ mod tests {
         let mut invalid = release();
         invalid.assets.push(invalid.assets[0].clone());
         assert!(select_release(&invalid, &current, name).is_err());
+    }
+    #[test]
+    fn windows_updates_always_run_the_installer_in_update_mode() {
+        let args = windows_installer_args(std::path::Path::new(
+            r"C:\Users\L\AppData\Local\College Companion\college-companion.exe",
+        ))
+        .unwrap();
+        assert_eq!(&args[..2], ["/UPDATE", "/R"]);
+        assert!(args[2].starts_with("/CCPREVIOUS="));
+        assert_eq!(args.len(), 3);
     }
     #[test]
     fn update_operation_unlocks_after_failure() {

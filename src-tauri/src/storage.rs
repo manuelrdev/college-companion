@@ -207,6 +207,7 @@ pub(crate) mod tests {
             major_or_course: "Physics".into(),
             academic_level: AcademicLevel::Freshman,
             school_website_url: None,
+            avatar_data_url: None,
             learning_preferences: LearningPreferences {
                 explanation_style: ExplanationStyle::Balanced,
                 depth: Depth::Balanced,

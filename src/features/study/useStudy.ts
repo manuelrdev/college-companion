@@ -8,6 +8,7 @@ const empty: Study = {
   materials: [],
   propositions: [],
   chains: [],
+  reviews: [],
 };
 export function useStudy(classId: string) {
   const [data, setData] = useState<Study>(empty);
