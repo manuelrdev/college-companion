@@ -33,7 +33,7 @@ Everything lives in a folder you choose, as plain Markdown and JSON. It works wi
 
 ### 1. Install
 
-**Sign in to GitHub first.** This repository is private, so the download links show **404** unless your browser is signed in to an account with access.
+No GitHub account is needed. Download the file for your computer:
 
 **macOS (Apple Silicon)**
 

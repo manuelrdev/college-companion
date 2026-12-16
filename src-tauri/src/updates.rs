@@ -7,7 +7,6 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
-    process::Stdio,
     sync::{
         atomic::{AtomicBool, Ordering},
         Mutex,
@@ -16,7 +15,6 @@ use std::{
 };
 use tauri::{ipc::Channel, AppHandle};
 use tauri_plugin_updater::{Update, UpdaterExt};
-use tokio::{io::AsyncReadExt, process::Command};
 
 const REPO: &str = "manuelrdev/college-companion";
 const MAX_PACKAGE: u64 = 512 * 1024 * 1024;
@@ -95,7 +93,10 @@ fn error(code: &str, message: &str) -> AppError {
     AppError::new(code, message)
 }
 fn unavailable() -> AppError {
-    error("update_unavailable", "Could not check GitHub for updates. Check your connection and GitHub sign-in, then try again.")
+    error(
+        "update_unavailable",
+        "Could not reach GitHub to check for updates. Check your internet connection, then try again.",
+    )
 }
 fn invalid() -> AppError {
     error(
@@ -104,66 +105,87 @@ fn invalid() -> AppError {
     )
 }
 
-fn gh_path() -> Result<PathBuf> {
-    #[cfg(target_os = "macos")]
-    let candidates: Vec<PathBuf> = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", "/usr/bin/gh"]
-        .iter()
-        .map(PathBuf::from)
-        .collect();
-    #[cfg(target_os = "windows")]
-    let candidates: Vec<PathBuf> = [
-        std::env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("GitHub CLI/gh.exe")),
-        std::env::var_os("LOCALAPPDATA")
-            .map(|p| PathBuf::from(p).join("Programs/GitHub CLI/gh.exe")),
-    ]
-    .into_iter()
-    .flatten()
-    .collect();
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let candidates: Vec<PathBuf> = vec![];
-    candidates.into_iter().find(|p| p.is_file()).ok_or_else(|| error("github_sign_in", "GitHub CLI is needed for this private repository. Install it from cli.github.com, run gh auth login with the GitHub account that can access College Companion, then check again."))
+const API: &str = "https://api.github.com";
+
+/// Release requests go only to GitHub over HTTPS. The repository is public, so
+/// no account, token, or GitHub CLI is involved; package signatures are still
+/// verified against the public key built into the app before anything installs.
+fn allowed_host(url: &reqwest::Url) -> bool {
+    url.scheme() == "https"
+        && url.host_str().is_some_and(|host| {
+            host == "api.github.com"
+                || host == "github.com"
+                || host.ends_with(".githubusercontent.com")
+        })
 }
-// GitHub CLI uses its existing OS credential store. The app never reads or embeds
-// a GitHub token. Only fixed API paths in this repository can reach this helper.
+fn client() -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .user_agent(concat!("College-Companion/", env!("CARGO_PKG_VERSION")))
+        .https_only(true)
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() > 5 || !allowed_host(attempt.url()) {
+                attempt.stop()
+            } else {
+                attempt.follow()
+            }
+        }))
+        .connect_timeout(Duration::from_secs(15))
+        .build()
+        .map_err(|_| unavailable())
+}
+// Only fixed API paths in this repository reach this helper.
 async fn github(
     path: &str,
     maximum: u64,
     progress: Option<(&Channel<Progress>, u64)>,
 ) -> Result<Vec<u8>> {
-    let mut command = Command::new(gh_path()?);
-    #[cfg(target_os = "windows")]
-    command.creation_flags(0x08000000); // CREATE_NO_WINDOW; never flash a console.
+    // Boxed so the command future stays small on the 1 MB Windows UI-thread
+    // stack (an oversized update future previously closed the app).
+    Box::pin(github_inner(path, maximum, progress)).await
+}
+async fn github_inner(
+    path: &str,
+    maximum: u64,
+    progress: Option<(&Channel<Progress>, u64)>,
+) -> Result<Vec<u8>> {
     let accept = if path.starts_with(&format!("repos/{REPO}/releases/assets/")) {
-        "Accept: application/octet-stream"
+        "application/octet-stream"
     } else {
-        "Accept: application/vnd.github+json"
+        "application/vnd.github+json"
     };
-    command
-        .args(["api", "--hostname", "github.com", path, "-H", accept])
-        .env("GH_PROMPT_DISABLED", "1")
-        .env("GH_PAGER", "cat")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true);
-    let mut child = command.spawn().map_err(|_| unavailable())?;
-    let mut output = child.stdout.take().ok_or_else(unavailable)?;
     let operation = async {
+        let mut response = client()?
+            .get(format!("{API}/{path}"))
+            .header(reqwest::header::ACCEPT, accept)
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .send()
+            .await
+            .map_err(|_| unavailable())?;
+        if !allowed_host(response.url()) {
+            return Err(unavailable());
+        }
+        let status = response.status();
+        if status == reqwest::StatusCode::FORBIDDEN
+            || status == reqwest::StatusCode::TOO_MANY_REQUESTS
+        {
+            return Err(error(
+                "update_rate_limited",
+                "GitHub is limiting update checks from this network right now. Your app is unchanged; try again in about an hour.",
+            ));
+        }
+        if !status.is_success() {
+            return Err(unavailable());
+        }
+        if response.content_length().is_some_and(|n| n > maximum) {
+            return Err(invalid());
+        }
         let mut bytes = Vec::new();
-        // Heap buffer: a 64 KB array inside this future made every update
-        // future ~66 KB, which overflowed the 1 MB Windows UI-thread stack when
-        // the command future was built there, closing the app on Check update.
-        let mut chunk = vec![0u8; 64 * 1024];
         let mut last_progress = Instant::now();
-        loop {
-            let count = output.read(&mut chunk).await.map_err(|_| unavailable())?;
-            if count == 0 {
-                break;
-            }
-            if bytes.len() as u64 + count as u64 > maximum {
+        while let Some(chunk) = response.chunk().await.map_err(|_| unavailable())? {
+            if bytes.len() as u64 + chunk.len() as u64 > maximum {
                 return Err(invalid());
             }
-            bytes.extend_from_slice(&chunk[..count]);
+            bytes.extend_from_slice(&chunk);
             if let Some((channel, total)) = progress {
                 if last_progress.elapsed() < Duration::from_millis(100)
                     && bytes.len() as u64 != total
@@ -177,9 +199,6 @@ async fn github(
                 });
                 last_progress = Instant::now();
             }
-        }
-        if !child.wait().await.map_err(|_| unavailable())?.success() {
-            return Err(unavailable());
         }
         Ok(bytes)
     };
@@ -538,6 +557,20 @@ mod tests {
             "github() future is {} bytes",
             std::mem::size_of_val(&request)
         );
+    }
+    #[test]
+    fn release_requests_only_reach_github_over_https() {
+        let ok = |u: &str| allowed_host(&reqwest::Url::parse(u).unwrap());
+        assert!(ok(
+            "https://api.github.com/repos/manuelrdev/college-companion/releases/latest"
+        ));
+        assert!(ok(
+            "https://objects.githubusercontent.com/github-production-release-asset/1"
+        ));
+        assert!(ok("https://release-assets.githubusercontent.com/x"));
+        assert!(!ok("http://api.github.com/repos"));
+        assert!(!ok("https://githubusercontent.com.evil.example/x"));
+        assert!(!ok("https://evil.example/api.github.com"));
     }
     #[test]
     fn update_operation_unlocks_after_failure() {

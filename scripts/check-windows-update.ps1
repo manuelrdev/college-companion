@@ -33,7 +33,7 @@ $settings.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).
 $check = Find-Button 'Check update' 20
 $check.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
 Write-Host 'Pressed Check update.'
-# The runner has no GitHub sign-in, so the check reports an error or a result.
+# The check reads the public release over HTTPS and reports a result or an error.
 # Either is fine; the app must stay open and render an outcome.
 $deadline = (Get-Date).AddSeconds(60)
 do {
@@ -42,7 +42,7 @@ do {
   if ($null -eq $window) { continue }
   $elements = $window.FindAll([System.Windows.Automation.TreeScope]::Subtree, [System.Windows.Automation.Condition]::TrueCondition)
   $body = @(foreach ($e in $elements) { try { $e.Current.Name } catch [System.Windows.Automation.ElementNotAvailableException] { } }) -join "`n"
-  if ($body -match 'up to date|Update & restart|GitHub CLI|Could not check GitHub|timed out|release is incomplete') {
+  if ($body -match 'up to date|Update & restart|Could not reach GitHub|limiting update checks|timed out|release is incomplete') {
     Start-Sleep -Seconds 3
     $null = Get-Window
     Write-Host 'Verified Check update keeps the Windows app open and reports a result.'

@@ -4,16 +4,17 @@ College Companion v0.7.2 adds a native Windows x64 installer for Intel/AMD PCs. 
 
 ## Install
 
-1. Sign in to GitHub with the account that can access `manuelrdev/college-companion`.
-2. Open the latest private [release](https://github.com/manuelrdev/college-companion/releases/latest) and download `College-Companion_x64-setup.exe`.
-3. Run the installer. It checks recognized older registrations and known portable app locations, uninstalls the verified old program, and installs one copy in `%LOCALAPPDATA%\College Companion`, with a Start menu shortcut. Finish or stop active replies and close any running copy first; setup does not kill the app. Existing all-user installations may require Windows administrator consent to uninstall. Learner data and credentials are preserved.
-4. Choose **Sync from other computer** to bring an existing Mac library, or continue with a new learner profile. Connect your existing ChatGPT plan in Models & providers after setup. Sign-ins are device-specific and are not included in library transfers. Copilot additionally needs the Client ID of your own College Companion GitHub OAuth registration.
+1. Open the latest [release](https://github.com/manuelrdev/college-companion/releases/latest) and download `College-Companion_x64-setup.exe`.
+2. Run the installer. It checks recognized older registrations and known portable app locations, uninstalls the verified old program, and installs one copy in `%LOCALAPPDATA%\College Companion`, with a Start menu shortcut. Finish or stop active replies and close any running copy first; setup does not kill the app. Existing all-user installations may require Windows administrator consent to uninstall. Learner data and credentials are preserved.
+3. Choose **Sync from other computer** to bring an existing Mac library, or continue with a new learner profile. Connect your existing ChatGPT plan in Models & providers after setup. Sign-ins are device-specific and are not included in library transfers. Copilot additionally needs the Client ID of your own College Companion GitHub OAuth registration.
 
 The package has the same cryptographic updater signature as the macOS release. It does not have a paid Microsoft Authenticode certificate, so Windows may identify the publisher as unknown. No certificate purchase, cloud billing, or credits were added.
 
 ## Update manually
 
-Install the free [GitHub CLI](https://cli.github.com/) in its normal location and run `gh auth login` for the account with repository access. Then use **Settings → Check update → Update & restart**. GitHub credentials remain inside GitHub CLI/Windows secure storage and never enter the webview. Only the fixed College Companion release paths are accessible to the native updater.
+Use **Settings → Check update → Update & restart**. No GitHub account or GitHub CLI is needed: the app reads the public release over HTTPS. Only the fixed College Companion release paths are reachable by the native updater, and every package must pass the built-in signature check.
+
+Versions 0.10.0 and older checked through GitHub CLI. If one of those says GitHub CLI is needed, download and run the latest `College-Companion_x64-setup.exe` once from the release page; it updates in place and keeps your library, and later updates work from Settings.
 
 No installer needs to be downloaded or run manually for normal updates. Once the signed GitHub release workflow finishes, Check update finds the new version and Update & restart handles the download, signature verification, replacement, and relaunch. Source commits are distributed only after validation and release publication.
 

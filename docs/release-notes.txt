@@ -1,11 +1,7 @@
-College Companion 0.10.0: AI study help
+College Companion 0.10.1: updates without GitHub CLI
 
-• Check attempt with AI: in the Review queue, your Cheap model compares your recall attempt with the saved idea and its sources, explains what is missing, and highlights a suggested rating. You still choose Again, Hard, Good, or Easy.
-• Fix in chat: from a confident error, or right after you rate a card Again, open a Teach session that already has the idea, your wrong attempt, and the idea's own sources.
-• Extracted concepts: after a Teach or Measure answer, 2 to 4 key ideas (and optional links) are proposed below it. Save selected adds them, with their sources, to the Review queue and Knowledge graph.
-• Auto-link chains with AI: the Knowledge graph proposes reasoning chains between your saved ideas. Each one is saved only when you confirm it.
-• Confidence pills: in Measure and Practice, choose Guessing, Fairly sure, or Certain with your answer. A next-step chip beside the phase stepper suggests fixing confident errors first, then moving on.
-• Images in chat: paste, drop, or pick PNG, JPEG, GIF, or WebP images (up to 4, 5 MB each). They are stored with the class, sync with it, and go only to your Vision model.
-• Smarter search: library search and grounded chat add a few related keywords so differently worded notes still match. Offline or slow setups search exactly as before.
+• Check update no longer needs GitHub CLI or a GitHub account. The repository is public, so the app reads the latest release directly over HTTPS.
+• Every update is still verified against the signature key built into the app before anything is installed, and requests only go to GitHub.
+• If GitHub temporarily limits update checks from your network, the app says so clearly and your current version stays unchanged.
 
-Every AI helper uses only your saved Cheap model (images use Vision), runs under the existing plan-only rules, is recorded in local usage history, and never falls back to another model. No billing, credits, API keys, or subscriptions were added. Existing libraries open unchanged.
+If you're on 0.10.0 or older and Check update asks for GitHub CLI, download and run the latest installer once from the GitHub release page. Your library, settings, and sign-ins are kept, and future updates work from Settings.
