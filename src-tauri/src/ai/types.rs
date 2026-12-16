@@ -305,6 +305,19 @@ pub struct ChatMessage {
     pub operation_ids: Vec<Uuid>,
     pub usage: Option<Usage>,
     pub estimated_usd: Option<f64>,
+    /// The learner's stated confidence for a Measure or Practice answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confidence: Option<crate::study::review::Confidence>,
+    /// Images attached to a learner turn; stored under `sessions/attachments/`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<ImageAttachment>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImageAttachment {
+    pub id: Uuid,
+    pub mime_type: String,
+    pub size: u64,
 }
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -353,6 +366,11 @@ impl Session {
             || serde_json::to_vec(self)?.len() > 1_800_000
             || self.messages.iter().any(|m| {
                 !ids.insert(m.id)
+                    || m.attachments.len() > super::attachments::MAX_PER_MESSAGE
+                    || m.attachments.iter().any(|a| {
+                        a.size > super::attachments::MAX_BYTES as u64
+                            || super::attachments::extension(&a.mime_type).is_err()
+                    })
                     || m.content.len() > 150_000
                     || m.think_out_loud.as_ref().is_some_and(|s| s.len() > 16_000)
             })
@@ -409,6 +427,14 @@ pub struct SendInput {
     pub chapter_id: Option<Uuid>,
     pub phase: Option<crate::study::records::Phase>,
     pub memory_scope: Option<crate::index::SearchScope>,
+    #[serde(default)]
+    pub confidence: Option<crate::study::review::Confidence>,
+    /// Images previously stored with `chat_image_add`; they route the turn to Vision.
+    #[serde(default)]
+    pub attachment_ids: Vec<Uuid>,
+    /// Grounds a "Fix in chat" turn in this saved idea's own citations.
+    #[serde(default)]
+    pub proposition_id: Option<Uuid>,
 }
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]

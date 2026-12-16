@@ -98,13 +98,19 @@ pub enum Purpose {
     ConceptualTutor,
     CodingTutor,
     IntentClassifier,
+    /// Bounded structured help: recall checks, concept extraction, chain
+    /// suggestions, and search expansion. Always the Cheap tier.
+    StudyAssistant,
+    /// Turns with learner images. Always the Vision tier.
+    VisionTutor,
 }
 impl Purpose {
     pub fn tier(self) -> Tier {
         match self {
             Self::ConceptualTutor => Tier::Strong,
             Self::CodingTutor => Tier::Coding,
-            Self::IntentClassifier => Tier::Cheap,
+            Self::IntentClassifier | Self::StudyAssistant => Tier::Cheap,
+            Self::VisionTutor => Tier::Vision,
         }
     }
 }
@@ -183,6 +189,14 @@ mod tests {
             assert_eq!(
                 enforce(Purpose::IntentClassifier, tier).is_ok(),
                 tier == Tier::Cheap
+            );
+            assert_eq!(
+                enforce(Purpose::StudyAssistant, tier).is_ok(),
+                tier == Tier::Cheap
+            );
+            assert_eq!(
+                enforce(Purpose::VisionTutor, tier).is_ok(),
+                tier == Tier::Vision
             );
         }
     }

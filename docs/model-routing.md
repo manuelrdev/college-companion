@@ -26,16 +26,36 @@ The native response channel emits started/status/routed/delta/finished events. A
 
 ## Permission table
 
-| Purpose | Required tier | Current output |
-| --- | --- | --- |
-| Conceptual tutoring and nonprogramming questions | Strong | Tutoring text |
-| Ambiguous coding-vs-theory classification | Cheap | Validated classification JSON only |
-| Programming explanations, code writing, debugging, syntax, tracing | Coding | Programming tutoring text/code |
-| OCR/media reading | Vision | Planned faithful extraction only |
-| Metadata, noncoding proposition extraction, memory audits | Cheap | Planned structured records |
-| Semantic extraction of code claims/reasoning | Coding | Planned code-derived records |
+| Purpose                                                                                 | Required tier | Current output                     |
+| --------------------------------------------------------------------------------------- | ------------- | ---------------------------------- |
+| Conceptual tutoring and nonprogramming questions                                        | Strong        | Tutoring text                      |
+| Ambiguous coding-vs-theory classification                                               | Cheap         | Validated classification JSON only |
+| Programming explanations, code writing, debugging, syntax, tracing                      | Coding        | Programming tutoring text/code     |
+| Chat turns with learner images (pasted, dropped, or picked)                             | Vision        | Tutoring text from the images      |
+| Study assistant: recall checks, concept extraction, chain suggestions, search expansion | Cheap         | Validated strict-schema JSON only  |
+| OCR/media reading of class materials                                                    | Vision        | Planned faithful extraction only   |
+| Semantic extraction of code claims/reasoning                                            | Coding        | Planned code-derived records       |
 
 The gateway enforces purpose-to-tier permissions immediately before dispatch. Cheap's classification exception does not permit it to solve the question. Future Vision extraction must hand code reasoning to Coding. No background job, repair, retry, or eventual memory answer may bypass this boundary.
+
+## Images in chat
+
+The composer accepts PNG, JPEG, GIF, and WebP images up to 5 MB, at most four per message, by paste, drag and drop, or the image button. Rust recognizes the format from the file's own bytes (the declared type is ignored), stores the image in the class at `sessions/attachments/<id>.<ext>`, and records `{id, mimeType, size}` on the learner message. Images travel with the class through sync.
+
+A turn with images always uses the **Vision** binding, which must be a catalog model with verified image input. Only the latest learner turn's images are sent, inline as OpenAI `input_image`, Anthropic `image`, or Gemini `inlineData` parts. An image turn does not change whether follow-ups are routed as coding or conceptual. GitHub Copilot's runtime does not accept images in this app, so an image turn on a Copilot Vision binding fails with a clear message; no other model is called.
+
+## Study assistant (Cheap tier)
+
+[ai/assist.rs](../src-tauri/src/ai/assist.rs) runs four bounded, structured tasks on the saved Cheap model only. Each one sends a strict JSON schema (native structured output on OpenAI, Anthropic, and Gemini; a JSON-only instruction plus tolerant parsing on Copilot), is recorded in the usage ledger with the class, goes through the plan-only billing guard, and never falls back to another tier. Results are validated in Rust; nothing is written to the vault until the learner confirms it.
+
+| Task              | Trigger                                             | Budget | On failure                                  |
+| ----------------- | --------------------------------------------------- | ------ | ------------------------------------------- |
+| `recall_check`    | **Check attempt with AI** in the Review queue       | 25 s   | Shows the error; the learner rates manually |
+| `concept_extract` | After a completed Teach or Measure answer           | 30 s   | Silent; no proposals are shown              |
+| `chain_suggest`   | **Auto-link chains with AI** in the Knowledge graph | 30 s   | Shows the error                             |
+| `query_expand`    | Every grounded chat turn and library search         | 1.5 s  | Silent; literal search only                 |
+
+Query expansion only runs when the Cheap binding is a ChatGPT-plan connection (or the isolated test server). Copilot's isolated runtime cannot start within 1.5 seconds, so Copilot setups always use literal search. Expansion merges up to eight sanitized one- or two-word terms into the FTS5 `bm25` query; offline, unconfigured, or slow setups search exactly as before.
 
 ## Stage 1: local detection
 
@@ -48,7 +68,7 @@ A bounded native detector checks explicit code fences/syntax, programming tasks/
 Ambiguous terms such as recursion without enough context can invoke the selected Cheap model with a narrow classification purpose. It receives a bounded current question and the class title as untrusted data, requests a small JSON answer, and has a 1.5-second deadline:
 
 ```json
-{"tier":"coding","reason":"Code-level explanation is needed."}
+{ "tier": "coding", "reason": "Code-level explanation is needed." }
 ```
 
 Only `coding` or `strong` and a short reason validate. Invalid JSON, invalid roles, provider errors, or deadline expiry preserve the learner question and ask for **Use Coding** or **Conceptual**. No tutoring call is made until the choice is resolved. Classifier usage is recorded separately, including unknown cost on timeout.
@@ -73,23 +93,23 @@ These are recommendations for the four bindings. The app never picks for you: ea
 
 ### Plan-only (production)
 
-| Tier | ChatGPT plan | GitHub Copilot plan | Why |
-| --- | --- | --- | --- |
+| Tier   | ChatGPT plan                               | GitHub Copilot plan                                                | Why                                                                  |
+| ------ | ------------------------------------------ | ------------------------------------------------------------------ | -------------------------------------------------------------------- |
 | Strong | GPT-6.3 Astra (`high`; `xhigh` for proofs) | Claude Opus 5.5 if your Copilot list offers it, else GPT-6.3 Astra | Deepest reasoning for conceptual tutoring, diagnostics, and planning |
-| Coding | GPT-6.2 Sol | Claude Sonnet 5.5 | Strong code explanation and debugging at lower latency |
-| Vision | GPT-6.1 Terra | Claude Sonnet 5.5 or GPT-6.1 Terra | Reliable reading of slides, handwriting, and diagrams |
-| Cheap | GPT-6 Luna | Claude Haiku 5.5 or GPT-6 Luna | Fast, accurate enough for the 1.5 s classifier and extraction |
+| Coding | GPT-6.2 Sol                                | Claude Sonnet 5.5                                                  | Strong code explanation and debugging at lower latency               |
+| Vision | GPT-6.1 Terra                              | Claude Sonnet 5.5 or GPT-6.1 Terra                                 | Reliable reading of slides, handwriting, and diagrams                |
+| Cheap  | GPT-6 Luna                                 | Claude Haiku 5.5 or GPT-6 Luna                                     | Fast, accurate enough for the 1.5 s classifier and extraction        |
 
 Copilot premium models draw down the plan's included requests at their multiplier. College Companion refuses Copilot requests when paid overages are enabled or the included quota cannot be verified, so a heavier Strong model spends your allowance faster but never adds charges.
 
 ### API and alternative setups (development builds only)
 
-| Tier | Best quality | Best value | Standard price, USD per 1M input / output |
-| --- | --- | --- | --- |
-| Strong | Claude Fable 5.2 | Claude Opus 5.5 | 8 / 40; 4 / 20 |
-| Coding | Claude Opus 5.5 | Claude Sonnet 5.5 or GPT-6.2 Sol | 4 / 20; 2 / 10 |
-| Vision | Gemini 4 Neon | Claude Sonnet 5.5 | 3 / 15; 2 / 10 |
-| Cheap | Claude Haiku 5.5 | GPT-6 Luna | 0.10 / 0.50 (both) |
+| Tier   | Best quality     | Best value                       | Standard price, USD per 1M input / output |
+| ------ | ---------------- | -------------------------------- | ----------------------------------------- |
+| Strong | Claude Fable 5.2 | Claude Opus 5.5                  | 8 / 40; 4 / 20                            |
+| Coding | Claude Opus 5.5  | Claude Sonnet 5.5 or GPT-6.2 Sol | 4 / 20; 2 / 10                            |
+| Vision | Gemini 4 Neon    | Claude Sonnet 5.5                | 3 / 15; 2 / 10                            |
+| Cheap  | Claude Haiku 5.5 | GPT-6 Luna                       | 0.10 / 0.50 (both)                        |
 
 ### Pricing sources and confidence
 

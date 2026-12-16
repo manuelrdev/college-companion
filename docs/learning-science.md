@@ -4,17 +4,17 @@ College Companion follows the Learning Harness idea: a fixed loop of **Measure �
 
 ## The techniques
 
-| Technique | Key evidence | What the app does |
-| --- | --- | --- |
-| Retrieval practice (testing effect) | Roediger & Karpicke, 2006; rated high utility by Dunlosky et al., 2013 | Measure opens with retrieval questions; the Review Queue asks you to recall before showing the answer |
-| Pre-testing | Kornell, Hays & Bjork, 2009 | Measure asks questions *before* teaching, even if you get them wrong; errors make the later explanation stick |
-| Distributed practice (spacing) | Dunlosky et al., 2013 (high utility); FSRS | Plan schedules reviews at about 1, 3, 7, and 14 days; the Review Queue spaces each idea with FSRS |
-| Interleaved practice | Rohrer & Taylor, 2007 | Plan mixes chapters; Practice and the drill chip mix current and older topics; the Review Queue alternates chapters |
-| Self-explanation | Chi et al., 1994 | Teach ends with a why/how question you answer in your own words; the Feynman chip makes this the whole turn |
-| Elaborative interrogation | Dunlosky et al., 2013 (moderate utility) | Teach asks *why* and *how* before moving on |
-| Dual coding | Paivio; applied in Dunlosky-style reviews | Teach pairs words with a worked example and a Mermaid diagram or table |
-| Hypercorrection | Butterfield & Metcalfe, 2001 | Confidence is asked before feedback; high-confidence errors are flagged and reviewed first |
-| Metacognitive calibration | Dunlosky & Metcalfe | The Review Queue shows how often your "Certain" answers were right |
+| Technique                           | Key evidence                                                           | What the app does                                                                                                   |
+| ----------------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Retrieval practice (testing effect) | Roediger & Karpicke, 2006; rated high utility by Dunlosky et al., 2013 | Measure opens with retrieval questions; the Review Queue asks you to recall before showing the answer               |
+| Pre-testing                         | Kornell, Hays & Bjork, 2009                                            | Measure asks questions _before_ teaching, even if you get them wrong; errors make the later explanation stick       |
+| Distributed practice (spacing)      | Dunlosky et al., 2013 (high utility); FSRS                             | Plan schedules reviews at about 1, 3, 7, and 14 days; the Review Queue spaces each idea with FSRS                   |
+| Interleaved practice                | Rohrer & Taylor, 2007                                                  | Plan mixes chapters; Practice and the drill chip mix current and older topics; the Review Queue alternates chapters |
+| Self-explanation                    | Chi et al., 1994                                                       | Teach ends with a why/how question you answer in your own words; the Feynman chip makes this the whole turn         |
+| Elaborative interrogation           | Dunlosky et al., 2013 (moderate utility)                               | Teach asks _why_ and _how_ before moving on                                                                         |
+| Dual coding                         | Paivio; applied in Dunlosky-style reviews                              | Teach pairs words with a worked example and a Mermaid diagram or table                                              |
+| Hypercorrection                     | Butterfield & Metcalfe, 2001                                           | Confidence is asked before feedback; high-confidence errors are flagged and reviewed first                          |
+| Metacognitive calibration           | Dunlosky & Metcalfe                                                    | The Review Queue shows how often your "Certain" answers were right                                                  |
 
 Techniques Dunlosky et al. rated low utility (rereading, highlighting, summarizing on its own) are not used as study activities.
 
@@ -49,16 +49,28 @@ The scheduler is [src/lib/fsrs.ts](../src/lib/fsrs.ts), using the published FSRS
 
 Cards are saved by [src-tauri/src/study/review.rs](../src-tauri/src/study/review.rs) at `memory/reviews/<proposition-id>.json` inside the class folder, validated against [the review card schema](../schemas/review-card.schema.json). They travel with the class through sync and portable bundles. If the same card is reviewed on two computers before they sync, the sync engine keeps both versions for conflict review rather than overwriting either.
 
+## AI study help
+
+These features use the Cheap model (see [model routing](model-routing.md#study-assistant-cheap-tier)). They suggest; the learner decides and confirms.
+
+- **Check attempt with AI** (Review queue). After you write an attempt, the Cheap model compares it with the saved idea and its sources and returns feedback, the single most important missing point, and a suggested rating. The suggested **Again / Hard / Good / Easy** button is highlighted after you reveal the answer, but you choose the rating, so your own judgment still trains calibration.
+- **Fix in chat** (Review queue). On a confident error, or right after you rate a card **Again**, this opens a new Teach session seeded with the idea, your wrong attempt, and the idea's own cited sources. Repairing a confidently held error immediately is the hypercorrection effect at work.
+- **Extracted concepts** (Learning sessions). After a Teach or Measure answer, 2–4 atomic ideas (with their source labels and optional links) are proposed below the answer. **Save selected** stores them with their citations, so they join the Review queue and the Knowledge graph. Ideas that already exist are not proposed again.
+- **Confidence pills** (Measure and Practice). Choose **Guessing**, **Fairly sure**, or **Certain** with your answer instead of typing it. The confidence is saved with your message and given to the tutor, so it can call out confident errors.
+- **Next-step chip** (beside the phase stepper). When confident errors exist it suggests fixing them first; otherwise, after a couple of answers in a phase, it suggests the next phase (Measure → Teach → Practice) or reviewing weak spots.
+- **Auto-link chains with AI** (Knowledge graph). Proposes prerequisite or cause-and-effect chains between your saved ideas. Each proposal is saved only when you choose **Save chain**.
+- **Smarter search.** Library search and grounded chat expand your question into a few domain keywords so notes that use different words still match. Offline, search works exactly as before.
+
 ## Choosing models for learning
 
 Strong handles Measure, Plan, and Teach; Coding handles programming practice; Vision reads slides and handwriting; Cheap classifies ambiguous questions. See [model routing](model-routing.md#best-model-per-tier-catalog-2026-12-131) for the recommended model in each tier for plan-only and development setups.
 
 ## References
 
-- Butterfield, B., & Metcalfe, J. (2001). Errors committed with high confidence are hypercorrected. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, 27(6), 1491–1494.
-- Chi, M. T. H., de Leeuw, N., Chiu, M.-H., & LaVancher, C. (1994). Eliciting self-explanations improves understanding. *Cognitive Science*, 18(3), 439–477.
-- Dunlosky, J., Rawson, K. A., Marsh, E. J., Nathan, M. J., & Willingham, D. T. (2013). Improving students' learning with effective learning techniques. *Psychological Science in the Public Interest*, 14(1), 4–58.
-- Kornell, N., Hays, M. J., & Bjork, R. A. (2009). Unsuccessful retrieval attempts enhance subsequent learning. *Journal of Experimental Psychology: Learning, Memory, and Cognition*, 35(4), 989–998.
-- Roediger, H. L., & Karpicke, J. D. (2006). Test-enhanced learning. *Psychological Science*, 17(3), 249–255.
-- Rohrer, D., & Taylor, K. (2007). The shuffling of mathematics problems improves learning. *Instructional Science*, 35(6), 481–498.
+- Butterfield, B., & Metcalfe, J. (2001). Errors committed with high confidence are hypercorrected. _Journal of Experimental Psychology: Learning, Memory, and Cognition_, 27(6), 1491–1494.
+- Chi, M. T. H., de Leeuw, N., Chiu, M.-H., & LaVancher, C. (1994). Eliciting self-explanations improves understanding. _Cognitive Science_, 18(3), 439–477.
+- Dunlosky, J., Rawson, K. A., Marsh, E. J., Nathan, M. J., & Willingham, D. T. (2013). Improving students' learning with effective learning techniques. _Psychological Science in the Public Interest_, 14(1), 4–58.
+- Kornell, N., Hays, M. J., & Bjork, R. A. (2009). Unsuccessful retrieval attempts enhance subsequent learning. _Journal of Experimental Psychology: Learning, Memory, and Cognition_, 35(4), 989–998.
+- Roediger, H. L., & Karpicke, J. D. (2006). Test-enhanced learning. _Psychological Science_, 17(3), 249–255.
+- Rohrer, D., & Taylor, K. (2007). The shuffling of mathematics problems improves learning. _Instructional Science_, 35(6), 481–498.
 - Open Spaced Repetition. FSRS-5 algorithm and default parameters. https://github.com/open-spaced-repetition

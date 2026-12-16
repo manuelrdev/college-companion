@@ -1,7 +1,15 @@
 import { useMemo, useState } from "react";
-import { Brain, CheckCircle2, Eye, Flame } from "lucide-react";
+import {
+  ArrowRight,
+  Brain,
+  CheckCircle2,
+  Eye,
+  Flame,
+  LoaderCircle,
+  Sparkles,
+} from "lucide-react";
 import { useStudy } from "./useStudy";
-import { studyApi } from "../../lib/study";
+import { studyApi, type RecallCheck } from "../../lib/study";
 import { errorMessage } from "../../lib/ipc";
 import {
   buildQueue,
@@ -44,11 +52,28 @@ export function allCards(study: Study, now = new Date()) {
   );
 }
 
+/** What "Fix in chat" carries into a Teach-phase learning session. */
+export type FixInChat = {
+  propositionId: string;
+  title: string;
+  body: string;
+  attempt: string;
+};
+
 /**
  * Review Queue: retrieval practice on saved ideas. The learner commits to a
  * confidence and an attempt before the answer is shown, then rates recall.
+ * An optional AI check suggests a rating; the learner always chooses it.
  */
-export function ReviewWorkspace({ classroom }: { classroom: ClassSummary }) {
+export function ReviewWorkspace({
+  classroom,
+  aiReady = false,
+  onFixInChat,
+}: {
+  classroom: ClassSummary;
+  aiReady?: boolean;
+  onFixInChat?: (fix: FixInChat) => void;
+}) {
   const state = useStudy(classroom.id);
   const [now] = useState(() => new Date());
   const [index, setIndex] = useState(0);
@@ -58,6 +83,9 @@ export function ReviewWorkspace({ classroom }: { classroom: ClassSummary }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<string[]>([]);
+  const [check, setCheck] = useState<RecallCheck | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [missed, setMissed] = useState<FixInChat | null>(null);
   const cards = useMemo(() => allCards(state.data, now), [state.data, now]);
   const queue = useMemo(
     () => buildQueue(cards, now).filter((c) => !done.includes(c.propositionId)),
@@ -80,10 +108,24 @@ export function ReviewWorkspace({ classroom }: { classroom: ClassSummary }) {
         review(card, rating, confidence, new Date()),
       );
       setDone((d) => [...d, card.propositionId]);
+      const missedIdea = state.data.propositions.find(
+        (p) => p.id === card.propositionId,
+      );
+      setMissed(
+        rating === "again" && missedIdea
+          ? {
+              propositionId: missedIdea.id,
+              title: missedIdea.title,
+              body: missedIdea.body,
+              attempt,
+            }
+          : null,
+      );
       setIndex(0);
       setConfidence(null);
       setAttempt("");
       setRevealed(false);
+      setCheck(null);
       await state.refresh();
     } catch (e) {
       setError(errorMessage(e));
@@ -91,6 +133,33 @@ export function ReviewWorkspace({ classroom }: { classroom: ClassSummary }) {
       setSaving(false);
     }
   }
+  async function checkAttempt(propositionId: string) {
+    setChecking(true);
+    setError("");
+    try {
+      setCheck(
+        await studyApi.checkRecall(
+          classroom.id,
+          propositionId,
+          attempt,
+          confidence,
+        ),
+      );
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setChecking(false);
+    }
+  }
+  const fixCurrent =
+    idea && current?.hypercorrectionFlag
+      ? {
+          propositionId: idea.id,
+          title: idea.title,
+          body: idea.body,
+          attempt,
+        }
+      : null;
   return (
     <section className="review-workspace">
       <header className="review-summary">
@@ -117,6 +186,20 @@ export function ReviewWorkspace({ classroom }: { classroom: ClassSummary }) {
         <p className="notice error" role="alert">
           {error}
         </p>
+      )}
+      {missed && onFixInChat && !classroom.readOnly && (
+        <div className="notice review-missed" role="status">
+          <span>
+            You missed <strong>{missed.title}</strong>. Repair it while it is
+            fresh.
+          </span>
+          <button
+            className="button secondary small"
+            onClick={() => onFixInChat(missed)}
+          >
+            Fix in chat <ArrowRight size={13} />
+          </button>
+        </div>
       )}
       {state.loading ? (
         <p className="muted">Loading your review queue…</p>
@@ -169,6 +252,45 @@ export function ReviewWorkspace({ classroom }: { classroom: ClassSummary }) {
             onChange={(e) => setAttempt(e.target.value)}
             maxLength={4000}
           />
+          {check && (
+            <div className="review-check" role="status">
+              <p>
+                <Sparkles size={13} /> {check.feedback}
+              </p>
+              {check.missingPoint && (
+                <p className="muted">Missing: {check.missingPoint}</p>
+              )}
+              <small>
+                Suggested rating:{" "}
+                {ratings.find(([v]) => v === check.suggestedRating)?.[1]}. You
+                choose the final rating.
+              </small>
+            </div>
+          )}
+          <div className="review-actions">
+            {aiReady && attempt.trim() && !classroom.readOnly && (
+              <button
+                className="button secondary"
+                disabled={checking || saving}
+                onClick={() => void checkAttempt(current.propositionId)}
+              >
+                {checking ? (
+                  <LoaderCircle size={15} className="spin" />
+                ) : (
+                  <Sparkles size={15} />
+                )}
+                {check ? "Check again" : "Check attempt with AI"}
+              </button>
+            )}
+            {fixCurrent && onFixInChat && !classroom.readOnly && (
+              <button
+                className="button secondary"
+                onClick={() => onFixInChat(fixCurrent)}
+              >
+                Fix in chat <ArrowRight size={13} />
+              </button>
+            )}
+          </div>
           {!revealed ? (
             <button
               className="button primary"
@@ -189,9 +311,13 @@ export function ReviewWorkspace({ classroom }: { classroom: ClassSummary }) {
                 {ratings.map(([value, label, hint]) => (
                   <button
                     key={value}
-                    className={`button ${value === "again" ? "secondary" : "primary"} small`}
+                    className={`button ${value === "again" ? "secondary" : "primary"} small ${check?.suggestedRating === value ? "suggested" : ""}`}
                     disabled={saving || classroom.readOnly}
-                    title={hint}
+                    title={
+                      check?.suggestedRating === value
+                        ? `${hint} · Suggested by the AI check`
+                        : hint
+                    }
                     onClick={() => void rate(current, value)}
                   >
                     {label}

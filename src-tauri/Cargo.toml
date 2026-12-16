@@ -1,6 +1,6 @@
 [package]
 name = "college-companion"
-version = "0.9.1"
+version = "0.10.0"
 description = "A local-first learning companion"
 authors = ["Emanuel Ramos"]
 edition = "2021"

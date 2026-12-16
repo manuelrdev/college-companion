@@ -17,6 +17,7 @@ Profile, class, and chat session records with local revision history are impleme
     │   ├── transcripts/
     │   └── summary.md
     ├── sessions/<session-id>.json
+    ├── sessions/attachments/<image-id>.<png|jpg|gif|webp>
     ├── memory/
     │   ├── propositions/<proposition-id>.md
     │   ├── chains/<chain-id>.md
@@ -100,6 +101,7 @@ sourceRefs:
     relativePath: "chapters/ch01-foundations/sources/notes.pdf"
     locator: { type: page, page: 3 }
 ---
+
 This claim distinguishes a change in velocity from velocity itself.
 ```
 
@@ -132,6 +134,7 @@ sourceRefs:
     relativePath: "chapters/ch01-foundations/sources/notes.pdf"
     locator: { type: page, page: 3 }
 ---
+
 The chain preserves the inference connecting a definition to its consequence.
 ```
 

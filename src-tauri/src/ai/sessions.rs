@@ -174,6 +174,7 @@ pub fn prepare_grounded(
             "This request was already saved. Reload the session to see its result.",
         ));
     }
+    let mut attachments = vec![];
     if let Some(id) = input.retry_message_id {
         let last = session
             .messages
@@ -214,6 +215,15 @@ pub fn prepare_grounded(
         {
             return Err(AppError::new("validation","Enter a question of at most 16,000 characters, with at most 4,000 characters of your reasoning."));
         }
+        if input.attachment_ids.len() > super::attachments::MAX_PER_MESSAGE {
+            return Err(AppError::new(
+                "validation",
+                "Attach at most four images to one message.",
+            ));
+        }
+        for id in &input.attachment_ids {
+            attachments.push(super::attachments::find(root, *id)?);
+        }
         session.messages.push(ChatMessage {
             id: Uuid::new_v4(),
             role: MessageRole::User,
@@ -231,6 +241,8 @@ pub fn prepare_grounded(
             operation_ids: vec![],
             usage: None,
             estimated_usd: None,
+            confidence: input.confidence,
+            attachments: attachments.clone(),
         });
     }
     session.messages.push(ChatMessage {
@@ -247,6 +259,8 @@ pub fn prepare_grounded(
         operation_ids: vec![],
         usage: None,
         estimated_usd: None,
+        confidence: None,
+        attachments: vec![],
     });
     session.schema_version = 2;
     if let Some(phase) = input.phase {
@@ -281,6 +295,62 @@ pub fn prompt(session: &Session) -> Result<String> {
         None => message.content.clone(),
     })
 }
+/// The learner turn as the model sees it, with structured confidence spelled out.
+fn learner_text(message: &ChatMessage) -> String {
+    let mut text = match &message.think_out_loud {
+        Some(reasoning) => format!(
+            "{}\n\nMy reasoning (Think Out Loud):\n{}",
+            message.content, reasoning
+        ),
+        None => message.content.clone(),
+    };
+    if let Some(confidence) = message.confidence {
+        text.push_str(match confidence {
+            crate::study::review::Confidence::Low => "\n\n(My confidence: low, guessing)",
+            crate::study::review::Confidence::Medium => "\n\n(My confidence: medium, fairly sure)",
+            crate::study::review::Confidence::High => "\n\n(My confidence: high, certain)",
+        });
+    }
+    if !message.attachments.is_empty() {
+        text.push_str(&format!(
+            "\n\n({} image{} attached)",
+            message.attachments.len(),
+            if message.attachments.len() == 1 {
+                ""
+            } else {
+                "s"
+            }
+        ));
+    }
+    text
+}
+/// Whether the latest learner turn carries images, which routes it to Vision.
+pub fn latest_images(session: &Session) -> &[ImageAttachment] {
+    session
+        .messages
+        .iter()
+        .rev()
+        .find(|m| matches!(m.role, MessageRole::User))
+        .map_or(&[], |m| m.attachments.as_slice())
+}
+/// Model context; only the latest learner turn's images are sent, to bound cost.
+pub fn context_with_images(
+    root: &Path,
+    session: &Session,
+) -> Result<Vec<super::provider::WireMessage>> {
+    let mut messages = context(session);
+    let images = latest_images(session);
+    if !images.is_empty() {
+        let parts = images
+            .iter()
+            .map(|a| super::attachments::part(root, a))
+            .collect::<Result<Vec<_>>>()?;
+        if let Some(last) = messages.iter_mut().rev().find(|m| m.role == "user") {
+            last.images = parts;
+        }
+    }
+    Ok(messages)
+}
 pub fn context(session: &Session) -> Vec<super::provider::WireMessage> {
     let mut result = vec![];
     let mut length = 0;
@@ -288,12 +358,9 @@ pub fn context(session: &Session) -> Vec<super::provider::WireMessage> {
         if message.status == MessageStatus::Pending || message.content.is_empty() {
             continue;
         }
-        let text = match &message.think_out_loud {
-            Some(reasoning) => format!(
-                "{}\n\nMy reasoning (Think Out Loud):\n{}",
-                message.content, reasoning
-            ),
-            None => message.content.clone(),
+        let text = match message.role {
+            MessageRole::User => learner_text(message),
+            MessageRole::Assistant => message.content.clone(),
         };
         if result.len() >= 40 || length + text.len() > 70_000 {
             break;
@@ -305,6 +372,7 @@ pub fn context(session: &Session) -> Vec<super::provider::WireMessage> {
                 MessageRole::Assistant => "assistant",
             },
             text,
+            images: vec![],
         });
     }
     result.reverse();
@@ -345,6 +413,9 @@ mod tests {
             chapter_id: None,
             phase: None,
             memory_scope: None,
+            confidence: None,
+            attachment_ids: vec![],
+            proposition_id: None,
         };
         let mut s = prepare(root.path(), Uuid::new_v4(), &request).unwrap();
         s.messages.last_mut().unwrap().content = "A recovered partial answer".into();
@@ -373,6 +444,9 @@ mod tests {
             chapter_id: None,
             phase: None,
             memory_scope: None,
+            confidence: None,
+            attachment_ids: vec![],
+            proposition_id: None,
         };
         assert_eq!(
             prepare(root.path(), Uuid::new_v4(), &retry)

@@ -18,6 +18,22 @@ pub struct Gateway {
 pub struct WireMessage {
     pub role: &'static str,
     pub text: String,
+    /// Inline images, sent only on Vision-tier turns.
+    pub images: Vec<ImagePart>,
+}
+#[derive(Clone)]
+pub struct ImagePart {
+    pub mime: &'static str,
+    pub base64: String,
+}
+impl WireMessage {
+    pub fn text(role: &'static str, text: String) -> Self {
+        Self {
+            role,
+            text,
+            images: vec![],
+        }
+    }
 }
 pub struct Generation<'a> {
     pub model: &'a Model,
@@ -27,6 +43,9 @@ pub struct Generation<'a> {
     pub system: &'a str,
     pub messages: &'a [WireMessage],
     pub classifier: bool,
+    /// Strict JSON schema (name, schema) for structured study-assistant tasks.
+    /// When absent, structured requests use the intent-classifier schema.
+    pub schema: Option<(&'a str, &'a Value)>,
     pub auth_method: AuthMethod,
     pub quota_project: Option<&'a str>,
 }
@@ -325,15 +344,48 @@ async fn bounded_json(response: Response) -> Result<Value> {
 fn classifier_schema() -> Value {
     json!({"type":"object","properties":{"tier":{"type":"string","enum":["coding","strong"]},"reason":{"type":"string","minLength":1,"maxLength":160}},"required":["tier","reason"],"additionalProperties":false})
 }
+fn openai_content(m: &WireMessage) -> Value {
+    if m.images.is_empty() {
+        return json!(m.text);
+    }
+    let mut parts = vec![json!({"type":"input_text","text":m.text})];
+    parts.extend(m.images.iter().map(
+        |i| json!({"type":"input_image","image_url":format!("data:{};base64,{}",i.mime,i.base64)}),
+    ));
+    json!(parts)
+}
+fn anthropic_content(m: &WireMessage) -> Value {
+    if m.images.is_empty() {
+        return json!(m.text);
+    }
+    let mut parts: Vec<Value> = m
+        .images
+        .iter()
+        .map(|i| json!({"type":"image","source":{"type":"base64","media_type":i.mime,"data":i.base64}}))
+        .collect();
+    parts.push(json!({"type":"text","text":m.text}));
+    json!(parts)
+}
+fn gemini_parts(m: &WireMessage) -> Value {
+    let mut parts = vec![json!({"text":m.text})];
+    parts.extend(
+        m.images
+            .iter()
+            .map(|i| json!({"inlineData":{"mimeType":i.mime,"data":i.base64}})),
+    );
+    json!(parts)
+}
 pub fn request_body(g: &Generation<'_>) -> Value {
-    let limit = if g.classifier { 1024 } else { 8192 };
+    let limit = if g.classifier { 2048 } else { 8192 };
+    let default_schema = classifier_schema();
+    let (schema_name, schema) = g.schema.unwrap_or(("learning_intent", &default_schema));
     match g.model.provider {
         Provider::Openai => {
             let mut messages = vec![json!({"role":"developer","content":g.system})];
             messages.extend(
                 g.messages
                     .iter()
-                    .map(|m| json!({"role":m.role,"content":m.text})),
+                    .map(|m| json!({"role":m.role,"content":openai_content(m)})),
             );
             let mut body = json!({"model":g.model.api_id,"input":messages,"stream":!g.classifier || g.auth_method==AuthMethod::Chatgpt,"store":false});
             if g.auth_method != AuthMethod::Chatgpt {
@@ -343,18 +395,18 @@ pub fn request_body(g: &Generation<'_>) -> Value {
                 body["reasoning"] = json!({"effort":effort});
             }
             if g.classifier {
-                body["text"] = json!({"format":{"type":"json_schema","name":"learning_intent","strict":true,"schema":classifier_schema()}});
+                body["text"] = json!({"format":{"type":"json_schema","name":schema_name,"strict":true,"schema":schema}});
             }
             body
         }
         Provider::Anthropic => {
-            let mut body = json!({"model":g.model.api_id,"system":g.system,"messages":g.messages.iter().map(|m|json!({"role":m.role,"content":m.text})).collect::<Vec<_>>(),"stream":!g.classifier,"max_tokens":limit});
+            let mut body = json!({"model":g.model.api_id,"system":g.system,"messages":g.messages.iter().map(|m|json!({"role":m.role,"content":anthropic_content(m)})).collect::<Vec<_>>(),"stream":!g.classifier,"max_tokens":limit});
             let mut config = json!({});
             if let Some(effort) = g.effort {
                 config["effort"] = json!(effort);
             }
             if g.classifier {
-                config["format"] = json!({"type":"json_schema","schema":classifier_schema()});
+                config["format"] = json!({"type":"json_schema","schema":schema});
             }
             if config.as_object().is_some_and(|o| !o.is_empty()) {
                 body["output_config"] = config;
@@ -368,9 +420,9 @@ pub fn request_body(g: &Generation<'_>) -> Value {
             }
             if g.classifier {
                 config["responseMimeType"] = json!("application/json");
-                config["responseJsonSchema"] = classifier_schema();
+                config["responseJsonSchema"] = schema.clone();
             }
-            json!({"systemInstruction":{"parts":[{"text":g.system}]},"contents":g.messages.iter().map(|m|json!({"role":if m.role=="assistant"{"model"}else{"user"},"parts":[{"text":m.text}]})).collect::<Vec<_>>(),"generationConfig":config})
+            json!({"systemInstruction":{"parts":[{"text":g.system}]},"contents":g.messages.iter().map(|m|json!({"role":if m.role=="assistant"{"model"}else{"user"},"parts":gemini_parts(m)})).collect::<Vec<_>>(),"generationConfig":config})
         }
         Provider::Copilot => Value::Null,
     }
@@ -571,6 +623,7 @@ mod tests {
                 system: "Tutor.",
                 messages: &[],
                 classifier: false,
+                schema: None,
                 auth_method: method,
                 quota_project: None,
             };
@@ -599,6 +652,7 @@ mod tests {
         let messages = [WireMessage {
             role: "user",
             text: "Classify this intent.".into(),
+            images: vec![],
         }];
         let generation = Generation {
             model,
@@ -608,6 +662,7 @@ mod tests {
             system: "Return classification JSON only.",
             messages: &messages,
             classifier: true,
+            schema: None,
             auth_method: AuthMethod::Chatgpt,
             quota_project: None,
         };

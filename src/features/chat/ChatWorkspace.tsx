@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import {
   ArrowUp,
@@ -13,6 +14,7 @@ import {
   ChevronDown,
   Copy,
   History,
+  ImagePlus,
   LoaderCircle,
   LockKeyhole,
   MessageSquare,
@@ -35,16 +37,23 @@ import {
   type Spend,
   type RoutingMode,
   type ChatMessage,
+  type ImageAttachment,
 } from "../../lib/ai";
 import { errorMessage, nativeAvailable } from "../../lib/ipc";
-import { studyApi } from "../../lib/study";
+import { studyApi, type Extraction } from "../../lib/study";
 import type { Citation, Chapter, Phase } from "../../lib/study-contracts";
 import type { SearchScope } from "../../lib/contracts";
 import {
   LearningStepper,
   StudyChips,
   PlanStatus,
+  ConfidencePills,
+  PhaseTransition,
+  type Confidence,
 } from "../study/LearningControls";
+import { ExtractionStrip } from "./ExtractionStrip";
+import { MessageImages } from "./MessageImages";
+import type { ChatSeed } from "./seed";
 import { SourceViewer, CitationButtons } from "../study/SourceViewer";
 import { ScopePills } from "../library/LibraryControls";
 import { Modal } from "../../components/Modal";
@@ -68,6 +77,7 @@ export function ChatWorkspace({
   onSource,
   seed,
   onSeedUsed,
+  onOpenReview,
   onPlace,
   resume,
   onResumeApplied,
@@ -78,8 +88,10 @@ export function ChatWorkspace({
   onBusyChange: (busy: boolean) => void;
   onSaved: () => void;
   onSource?: (c: Citation) => void;
-  seed?: { id: string; text: string; scope: SearchScope } | null;
+  seed?: ChatSeed | null;
   onSeedUsed?: () => void;
+  /** Opens the Review queue (for confident errors). */
+  onOpenReview?: () => void;
   /** Reports the open session, chapter, and phase for "start where I stopped". */
   onPlace?: (place: {
     sessionId: string | null;
@@ -108,13 +120,28 @@ export function ChatWorkspace({
   const [pinBusy, setPinBusy] = useState(false);
   const [pinError, setPinError] = useState("");
   const consumedSeed = useRef<string | null>(null);
-  useEffect(() => {
+  const [flagged, setFlagged] = useState(0);
+  const [confidence, setConfidence] = useState<Confidence | null>(null);
+  const [images, setImages] = useState<
+    { attachment: ImageAttachment; url: string }[]
+  >([]);
+  const [addingImage, setAddingImage] = useState(false);
+  const imagePicker = useRef<HTMLInputElement>(null);
+  const [extraction, setExtraction] = useState<{
+    messageId: string;
+    value: Extraction;
+  } | null>(null);
+  function loadStudy() {
     if (nativeAvailable)
       void studyApi
         .status(classroom.id)
-        .then((s) => setChapters(s.chapters))
+        .then((s) => {
+          setChapters(s.chapters);
+          setFlagged(s.reviews.filter((r) => r.hypercorrectionFlag).length);
+        })
         .catch(() => {});
-  }, [classroom.id, classroom.chapterCount]);
+  }
+  useEffect(loadStudy, [classroom.id, classroom.chapterCount]);
   function openSource(c: Citation) {
     if (onSource) onSource(c);
     else setSource(c);
@@ -156,6 +183,9 @@ export function ChatWorkspace({
     }
     setError("");
     setWarning("");
+    setExtraction(null);
+    setImages([]);
+    setConfidence(null);
     atBottom.current = true;
   }
   async function refreshHistory() {
@@ -248,9 +278,13 @@ export function ChatWorkspace({
   async function send(
     retryId: string | null = null,
     override: RoutingMode = mode,
-    options?: { text: string; scope: SearchScope; id: string },
+    options?: ChatSeed,
   ) {
-    const question = options?.text ?? prompt;
+    const attached = options || retryId ? [] : images;
+    const question =
+      options?.text ??
+      (prompt.trim() ||
+        (attached.length ? "Explain what is in this image." : ""));
     if (
       classroom.readOnly ||
       attaching ||
@@ -275,9 +309,19 @@ export function ChatWorkspace({
     setStatusText("Preparing your session…");
     atBottom.current = true;
     const existing = options ? null : currentSession.current;
+    const turnPhase = options ? (options.phase ?? "teach") : phase;
+    const turnConfidence =
+      !options &&
+      !retryId &&
+      (turnPhase === "measure" || turnPhase === "practice")
+        ? confidence
+        : null;
     let started = false;
+    setExtraction(null);
     try {
-      const value = await (options ? studyApi.ask : aiApi.send)(
+      const value = await (
+        options && !options.propositionId ? studyApi.ask : aiApi.send
+      )(
         {
           classId: classroom.id,
           sessionId: existing?.id ?? null,
@@ -288,8 +332,11 @@ export function ChatWorkspace({
           mode: override,
           retryMessageId: retryId,
           chapterId: options ? null : chapterId,
-          phase: options ? "teach" : phase,
+          phase: turnPhase,
           memoryScope: options?.scope ?? scope,
+          confidence: turnConfidence,
+          attachmentIds: attached.map((i) => i.attachment.id),
+          propositionId: options?.propositionId ?? null,
         },
         (event) => {
           if (activeRequest.current !== requestId) return;
@@ -304,6 +351,8 @@ export function ChatWorkspace({
             } catch {}
             setPrompt("");
             setReasoning("");
+            setConfidence(null);
+            if (attached.length) setImages([]);
             setStatusText("Connecting to your model…");
           } else if (event.type === "status") setStatusText(event.label);
           else if (event.type === "routed") {
@@ -340,6 +389,7 @@ export function ChatWorkspace({
       await refreshHistory();
       await updateSpend(value.id);
       onSaved();
+      void proposeConcepts(value, turnPhase);
     } catch (e) {
       setError(errorMessage(e));
       if (started) {
@@ -360,6 +410,71 @@ export function ChatWorkspace({
       setStatusText("");
     }
   }
+  /**
+   * After a Teach or Measure answer, ask the Cheap model for 2–4 atomic ideas
+   * worth keeping. Silent on any failure: this is optional help.
+   */
+  async function proposeConcepts(value: Session, turnPhase: Phase) {
+    const answer = value.messages.at(-1);
+    if (
+      classroom.readOnly ||
+      !answer ||
+      answer.role !== "assistant" ||
+      answer.status !== "complete" ||
+      (turnPhase !== "teach" && turnPhase !== "measure")
+    )
+      return;
+    try {
+      const result = await studyApi.extractConcepts(
+        classroom.id,
+        value.id,
+        answer.id,
+      );
+      if (
+        result.concepts.length &&
+        currentSession.current?.id === value.id &&
+        currentSession.current.messages.at(-1)?.id === answer.id
+      )
+        setExtraction({ messageId: answer.id, value: result });
+    } catch {
+      /* Optional help: the conversation is already saved. */
+    }
+  }
+  async function addImages(files: File[]) {
+    const accepted = files.filter((f) =>
+      ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(f.type),
+    );
+    if (!accepted.length) return;
+    if (images.length + accepted.length > 4) {
+      setError("Attach at most four images to one message.");
+      return;
+    }
+    setAddingImage(true);
+    setError("");
+    try {
+      for (const file of accepted) {
+        if (file.size > 5 * 1024 * 1024)
+          throw new Error(`${file.name || "This image"} is larger than 5 MB.`);
+        const url = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () =>
+            reject(new Error("The image could not be read."));
+          reader.readAsDataURL(file);
+        });
+        const attachment = await aiApi.addImage(classroom.id, url);
+        setImages((list) => [...list, { attachment, url }]);
+      }
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setAddingImage(false);
+    }
+  }
+  const answered =
+    session?.messages.filter(
+      (m) => m.role === "assistant" && m.status === "complete",
+    ).length ?? 0;
   async function stop() {
     const id = activeRequest.current;
     if (!id) return;
@@ -387,6 +502,7 @@ export function ChatWorkspace({
     chooseDraft(null);
     setPrompt(seed.text);
     setScope(seed.scope);
+    if (seed.phase) setPhase(seed.phase);
     onSeedUsed?.();
     void send(null, mode, seed);
   }, [seed, loading, status?.ready]);
@@ -566,11 +682,23 @@ export function ChatWorkspace({
           </button>
         </div>
       </div>
-      <LearningStepper
-        phase={phase}
-        busy={busy || attaching || loading || classroom.readOnly}
-        onChange={(p) => void studySettings(p)}
-      />
+      <div className="stepper-row">
+        <LearningStepper
+          phase={phase}
+          busy={busy || attaching || loading || classroom.readOnly}
+          onChange={(p) => void studySettings(p)}
+        />
+        {!classroom.readOnly && (
+          <PhaseTransition
+            phase={phase}
+            flagged={flagged}
+            answered={answered}
+            busy={busy || attaching || loading}
+            onReview={onOpenReview}
+            onPhase={(p) => void studySettings(p)}
+          />
+        )}
+      </div>
       <div className="chat-source-controls">
         <label>
           Chapter focus
@@ -620,7 +748,23 @@ export function ChatWorkspace({
               {session.messages.map((message) => (
                 <Message
                   key={message.id}
+                  classId={classroom.id}
                   message={message}
+                  extraction={
+                    extraction?.messageId === message.id ? (
+                      <ExtractionStrip
+                        classId={classroom.id}
+                        value={extraction.value}
+                        onDone={(saved) => {
+                          setExtraction(null);
+                          if (saved) {
+                            loadStudy();
+                            onSaved();
+                          }
+                        }}
+                      />
+                    ) : null
+                  }
                   onError={setError}
                   citations={session.citationMap?.[message.id] ?? []}
                   onSource={openSource}
@@ -772,7 +916,48 @@ export function ChatWorkspace({
             <form
               className={`composer live-composer ${busy ? "generating" : ""}`}
               onSubmit={submit}
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+              }}
+              onDrop={(e) => {
+                if (!e.dataTransfer.files.length) return;
+                e.preventDefault();
+                if (!busy && status?.ready)
+                  void addImages([...e.dataTransfer.files]);
+              }}
             >
+              {(phase === "measure" || phase === "practice") && (
+                <ConfidencePills
+                  value={confidence}
+                  disabled={busy || !status?.ready}
+                  onChange={setConfidence}
+                />
+              )}
+              {images.length > 0 && (
+                <div className="composer-images" aria-label="Attached images">
+                  {images.map((image) => (
+                    <figure key={image.attachment.id}>
+                      <img src={image.url} alt="Attached" />
+                      <button
+                        type="button"
+                        className="icon-button"
+                        aria-label="Remove image"
+                        disabled={busy}
+                        onClick={() =>
+                          setImages((list) =>
+                            list.filter(
+                              (i) => i.attachment.id !== image.attachment.id,
+                            ),
+                          )
+                        }
+                      >
+                        <X size={11} />
+                      </button>
+                    </figure>
+                  ))}
+                  <span className="muted">Sent to your Vision model</span>
+                </div>
+              )}
               {showReasoning && (
                 <label className="think-out-loud">
                   Think Out Loud <span>Your reasoning, in your own words</span>
@@ -794,6 +979,18 @@ export function ChatWorkspace({
                 value={prompt}
                 maxLength={16000}
                 onChange={(e) => setPrompt(e.target.value)}
+                onPaste={(e) => {
+                  const files = [...e.clipboardData.items]
+                    .filter(
+                      (i) => i.kind === "file" && i.type.startsWith("image/"),
+                    )
+                    .map((i) => i.getAsFile())
+                    .filter((f): f is File => !!f);
+                  if (files.length) {
+                    e.preventDefault();
+                    void addImages(files);
+                  }
+                }}
                 onKeyDown={(e) => {
                   if (
                     e.key === "Enter" &&
@@ -818,6 +1015,34 @@ export function ChatWorkspace({
                 >
                   <Paperclip size={16} />
                 </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  disabled={
+                    busy || addingImage || !status?.ready || classroom.readOnly
+                  }
+                  onClick={() => imagePicker.current?.click()}
+                  aria-label="Add image"
+                  title="Add an image for the Vision model (you can also paste or drop one)"
+                >
+                  {addingImage ? (
+                    <LoaderCircle size={16} className="spin" />
+                  ) : (
+                    <ImagePlus size={16} />
+                  )}
+                </button>
+                <input
+                  ref={imagePicker}
+                  type="file"
+                  hidden
+                  multiple
+                  accept="image/png,image/jpeg,image/gif,image/webp"
+                  onChange={(e) => {
+                    const files = [...(e.target.files ?? [])];
+                    e.target.value = "";
+                    void addImages(files);
+                  }}
+                />
                 <label className="routing-select">
                   <Sparkles size={11} />
                   <select
@@ -854,7 +1079,11 @@ export function ChatWorkspace({
                     className="chat-send-button"
                     type="submit"
                     disabled={
-                      !status?.ready || loading || attaching || !prompt.trim()
+                      !status?.ready ||
+                      loading ||
+                      attaching ||
+                      addingImage ||
+                      (!prompt.trim() && !images.length)
                     }
                     aria-label="Send message"
                   >
@@ -887,13 +1116,17 @@ function ArrowRightIcon() {
   return <span aria-hidden="true">→</span>;
 }
 function Message({
+  classId,
   message,
+  extraction,
   onError,
   citations,
   onSource,
   onPin,
 }: {
+  classId: string;
   message: ChatMessage;
+  extraction?: ReactNode;
   citations: Citation[];
   onSource: (c: Citation) => void;
   onPin?: (text: string, citations: Citation[]) => void;
@@ -969,6 +1202,18 @@ function Message({
         {assistant && citations.length > 0 && (
           <CitationButtons citations={citations} onOpen={onSource} />
         )}
+        {!assistant && !!message.attachments?.length && (
+          <MessageImages classId={classId} attachments={message.attachments} />
+        )}
+        {!assistant && message.confidence && (
+          <span className={`confidence-tag ${message.confidence}`}>
+            {
+              { low: "Guessing", medium: "Fairly sure", high: "Certain" }[
+                message.confidence
+              ]
+            }
+          </span>
+        )}
         {message.thinkOutLoud && (
           <details className="student-reasoning">
             <summary>My reasoning</summary>
@@ -1013,6 +1258,7 @@ function Message({
             )}
           </div>
         )}
+        {extraction}
       </div>
     </article>
   );

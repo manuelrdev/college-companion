@@ -446,15 +446,19 @@ fn chapter_material_memory_and_graph_keep_local_source_provenance() {
     .unwrap();
     assert_eq!(study::syllabus_proposals(&a.root, source).unwrap().len(), 2);
     let classes = a.classes();
-    let hits = study::memory::search(&a.context, &classes, "NAND", Some(chapter)).unwrap();
+    let hits = study::memory::search(&a.context, &classes, "NAND", Some(chapter), &[]).unwrap();
     assert!(!hits.is_empty());
     assert_eq!(hits[0].source_hash, material.sha256);
     assert_eq!(hits[0].source_id, Some(source));
-    assert!(
-        study::memory::search(&a.context, &classes, "not-present", Some(Uuid::new_v4()))
-            .unwrap()
-            .is_empty()
-    );
+    assert!(study::memory::search(
+        &a.context,
+        &classes,
+        "not-present",
+        Some(Uuid::new_v4()),
+        &[]
+    )
+    .unwrap()
+    .is_empty());
     study::memory::save_idea(
         &a.context,
         &a.root,
@@ -632,15 +636,18 @@ fn memory_questions_without_evidence_stop_before_ai_and_long_regular_prompts_rem
         chapter_id: None,
         phase: None,
         memory_scope: Some(crate::index::SearchScope::Semester),
+        confidence: None,
+        attachment_ids: vec![],
+        proposition_id: None,
     };
     assert_eq!(
-        crate::feature_commands::ground_local(&mut a.vault, &input, true)
+        crate::feature_commands::ground_local(&mut a.vault, &input, true, &[])
             .unwrap_err()
             .code,
         "no_sources"
     );
     input.prompt = "A longer learner prompt. ".repeat(200);
-    assert!(crate::feature_commands::ground_local(&mut a.vault, &input, false).is_ok());
+    assert!(crate::feature_commands::ground_local(&mut a.vault, &input, false, &[]).is_ok());
 }
 
 #[test]

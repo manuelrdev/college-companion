@@ -219,6 +219,9 @@ pub async fn generate(
     let mut out = Completion::default();
     let result=async{
         enforce(g.purpose,g.tier)?;
+        if g.messages.iter().any(|m|!m.images.is_empty()){
+            return Err(AppError::new("image_unsupported","Image input is not available through GitHub Copilot in this app. Assign a ChatGPT-plan Vision model to send images. No other model was called."));
+        }
         let root=tempfile::tempdir()?;
         let client=tokio::select!{_=cancel.cancelled()=>return Err(AppError::new("canceled","Generation stopped.")),result=tokio::time::timeout(Duration::from_secs(45),Client::start(options(key,root.path())))=>result.map_err(|_|failure())?.map_err(|_|failure())?};
         let turn=async{
@@ -312,6 +315,7 @@ mod tests {
             system: "Tutoring only.",
             messages: &[],
             classifier: false,
+            schema: None,
             auth_method: AuthMethod::Copilot,
             quota_project: None,
         };

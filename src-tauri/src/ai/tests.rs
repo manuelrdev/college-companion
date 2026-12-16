@@ -281,8 +281,15 @@ impl Fixture {
                                 )
                             } else if body["stream"] == false || path.ends_with(":generateContent")
                             {
-                                let answer = if body.to_string().contains("__bad_classifier__") {
+                                let text = body.to_string();
+                                let answer = if text.contains("__bad_classifier__") {
                                     json!({"tier":"vision","reason":"invalid"}).to_string()
+                                } else if text.contains("Task: recall_check") {
+                                    json!({"suggestedRating":"hard","feedback":"Close, but impulse equals the change in momentum, not energy.","missingPoint":"J = Δp"}).to_string()
+                                } else if text.contains("Task: query_expand") {
+                                    json!({"terms":["impulse","momentum","collision"]}).to_string()
+                                } else if text.contains("Task: chain_suggest") {
+                                    json!({"chains":[]}).to_string()
                                 } else {
                                     json!({"tier":"coding","reason":"Code-level explanation is needed."}).to_string()
                                 };
@@ -420,6 +427,9 @@ fn input(class: Uuid, prompt: &str) -> SendInput {
         chapter_id: None,
         phase: None,
         memory_scope: None,
+        confidence: None,
+        attachment_ids: vec![],
+        proposition_id: None,
     }
 }
 async fn configured(support: &Path, fixture: &Fixture, provider: Provider) -> SharedAi {
@@ -742,5 +752,87 @@ fn phase_guidance_encodes_the_evidence_based_learning_loop() {
     assert!(practice.contains("interleaved transfer") && practice.contains("do not reveal"));
     for phase in [Phase::Measure, Phase::Plan, Phase::Teach, Phase::Practice] {
         assert!(super::phase_guidance(phase).starts_with("\nCurrent learning phase:"));
+    }
+}
+
+#[tokio::test]
+async fn study_assistant_uses_only_cheap_with_a_strict_schema_and_records_usage() {
+    for provider in [Provider::Openai, Provider::Anthropic, Provider::Gemini] {
+        let fixture = Fixture::new();
+        let support = tempfile::tempdir().unwrap();
+        let service = configured(support.path(), &fixture, provider).await;
+        let class = Uuid::new_v4();
+        let value = assist::structured(
+            &service,
+            class,
+            None,
+            assist::Task::RecallCheck,
+            json!({"learnerAttempt":"Impulse is energy"}),
+            Duration::from_secs(10),
+        )
+        .await
+        .unwrap();
+        let check = assist::recall_result(value).unwrap();
+        assert_eq!(check.suggested_rating, crate::study::review::Rating::Hard);
+        let body = fixture.generations().pop().unwrap();
+        let cheap = match provider {
+            Provider::Openai => "gpt-6-luna",
+            Provider::Anthropic => "claude-haiku-5-5",
+            _ => "gemini",
+        };
+        let text = body.to_string();
+        assert!(
+            text.contains(cheap) || provider == Provider::Gemini,
+            "{text}"
+        );
+        assert!(text.contains("suggestedRating"), "schema sent: {text}");
+        let spend = lock(&service).unwrap().spend(class, None).unwrap();
+        assert_eq!(spend.operation_count, 1);
+        let terms = assist::expand_query(&service, Some(class), "What is impulse?").await;
+        assert_eq!(terms, vec!["impulse", "momentum", "collision"]);
+    }
+}
+
+#[tokio::test]
+async fn image_turns_route_to_vision_with_inline_image_parts() {
+    for provider in [Provider::Openai, Provider::Anthropic, Provider::Gemini] {
+        let fixture = Fixture::new();
+        let support = tempfile::tempdir().unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let service = configured(support.path(), &fixture, provider).await;
+        let context = context(root.path());
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        png.extend_from_slice(&[7; 40]);
+        let image = attachments::save(root.path(), context.3, &png).unwrap();
+        let mut request = input(
+            context.2.id,
+            "What does this diagram show? Debug this Python code",
+        );
+        request.attachment_ids = vec![image.id];
+        request.confidence = Some(crate::study::review::Confidence::Medium);
+        let answer = send(
+            service,
+            context,
+            request,
+            channel(Arc::new(Mutex::new(vec![]))),
+        )
+        .await
+        .unwrap();
+        let reply = answer.messages.last().unwrap();
+        assert_eq!(reply.status, MessageStatus::Complete, "{:?}", reply.error);
+        assert_eq!(reply.attribution.as_ref().unwrap().tier, Tier::Vision);
+        assert_eq!(answer.messages[0].attachments, vec![image.clone()]);
+        assert_eq!(
+            answer.intent, None,
+            "an image turn must not make Vision sticky"
+        );
+        let body = fixture.generations().pop().unwrap().to_string();
+        let marker = match provider {
+            Provider::Openai => "input_image",
+            Provider::Anthropic => "\"type\":\"image\"",
+            _ => "inlineData",
+        };
+        assert!(body.contains(marker), "{provider:?}: {body}");
+        assert!(body.contains("My confidence: medium"));
     }
 }

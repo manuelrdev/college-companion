@@ -17,7 +17,66 @@ import {
 } from "./ai";
 import type { SearchScope } from "./contracts";
 import type { ReviewCard } from "./fsrs";
+const recallCheckSchema = z.object({
+  suggestedRating: z.enum(["again", "hard", "good", "easy"]),
+  feedback: z.string(),
+  missingPoint: z.string(),
+});
+export type RecallCheck = z.infer<typeof recallCheckSchema>;
+const stepRefSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("existing"), id: z.string().uuid() }),
+  z.object({ kind: z.literal("new"), index: z.number().int().min(0) }),
+]);
+const extractionSchema = z.object({
+  concepts: z.array(
+    z.object({
+      title: z.string(),
+      body: z.string(),
+      citations: z.array(citationSchema),
+    }),
+  ),
+  links: z.array(
+    z.object({
+      title: z.string(),
+      explanation: z.string(),
+      steps: z.array(stepRefSchema),
+    }),
+  ),
+});
+export type Extraction = z.infer<typeof extractionSchema>;
+const chainProposalSchema = z.object({
+  title: z.string(),
+  explanation: z.string(),
+  steps: z.array(z.string().uuid()),
+});
+export type ChainProposal = z.infer<typeof chainProposalSchema>;
 export const studyApi = {
+  checkRecall: async (
+    classId: string,
+    propositionId: string,
+    attempt: string,
+    confidence: "low" | "medium" | "high" | null,
+  ) =>
+    recallCheckSchema.parse(
+      await invoke("review_check", {
+        classId,
+        propositionId,
+        attempt,
+        confidence,
+      }),
+    ),
+  extractConcepts: async (
+    classId: string,
+    sessionId: string,
+    messageId: string,
+  ) =>
+    extractionSchema.parse(
+      await invoke("concepts_extract", { classId, sessionId, messageId }),
+    ),
+  suggestChains: async (classId: string) =>
+    chainProposalSchema
+      .array()
+      .parse(await invoke("chains_suggest", { classId })),
   saveReview: async (classId: string, card: ReviewCard) =>
     reviewCardSchema
       .array()

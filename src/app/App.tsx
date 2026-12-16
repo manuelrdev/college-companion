@@ -54,10 +54,13 @@ import {
   type GuideAction,
 } from "../features/guide/LearningGuide";
 import type { Citation } from "../lib/study-contracts";
-import type { SearchScope } from "../lib/contracts";
 import { listen } from "@tauri-apps/api/event";
 import { ChatWorkspace } from "../features/chat/ChatWorkspace";
-import { ReviewWorkspace } from "../features/study/ReviewWorkspace";
+import {
+  ReviewWorkspace,
+  type FixInChat,
+} from "../features/study/ReviewWorkspace";
+import { fixInChatPrompt, type ChatSeed } from "../features/chat/seed";
 import { ResumeBanner, useRecordPlace } from "../features/sync/ResumeBanner";
 import type { ResumeState, WorkspaceTab } from "../lib/transfer";
 import type { Phase } from "../lib/study-contracts";
@@ -78,7 +81,7 @@ const preview: Bootstrap = {
   classes: [],
   activeClassId: null,
   warnings: [],
-  appVersion: "0.9.1",
+  appVersion: "0.10.0",
   libraryId: null,
   semesters: [],
   activeSemesterId: null,
@@ -125,11 +128,7 @@ export default function App() {
   const [source, setSource] = useState<Citation | null>(null);
   const [guide, setGuide] = useState(false);
   const [settingsTab, setSettingsTab] = useState("updates");
-  const [chatSeed, setChatSeed] = useState<{
-    id: string;
-    text: string;
-    scope: SearchScope;
-  } | null>(null);
+  const [chatSeed, setChatSeed] = useState<ChatSeed | null>(null);
   const [dialog, setDialog] = useState<
     | "class"
     | "profile"
@@ -877,10 +876,26 @@ export default function App() {
                 }}
               />
             ) : workspaceTab === "review" ? (
-              <ReviewWorkspace key={active.id} classroom={active} />
+              <ReviewWorkspace
+                key={active.id}
+                classroom={active}
+                aiReady={!!aiStatus?.ready}
+                onFixInChat={(fix: FixInChat) => {
+                  setChatSeed({
+                    id: crypto.randomUUID(),
+                    text: fixInChatPrompt(fix),
+                    scope: "class",
+                    phase: "teach",
+                    propositionId: fix.propositionId,
+                  });
+                  setChatNonce((n) => n + 1);
+                  setWorkspaceTab("sessions");
+                }}
+              />
             ) : workspaceTab === "ideas" ? (
               <GraphWorkspace
                 classroom={active}
+                aiReady={!!aiStatus?.ready}
                 onSource={setSource}
                 onSaved={() => void refresh()}
               />
@@ -895,6 +910,7 @@ export default function App() {
                 onSource={setSource}
                 seed={chatSeed}
                 onSeedUsed={() => setChatSeed(null)}
+                onOpenReview={() => setWorkspaceTab("review")}
                 onPlace={(value) => setPlace({ classId: active.id, ...value })}
                 resume={
                   resumeHint?.classId === active.id

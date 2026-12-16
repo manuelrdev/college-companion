@@ -179,6 +179,24 @@
             "null"
           ],
           "format": "double"
+        },
+        "confidence": {
+          "description": "The learner's stated confidence for a Measure or Practice answer.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Confidence"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "attachments": {
+          "description": "Images attached to a learner turn; stored under `sessions/attachments/`.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImageAttachment"
+          }
         }
       },
       "additionalProperties": false,
@@ -299,6 +317,37 @@
         "cachedInputTokens",
         "cacheWriteTokens",
         "reasoningTokens"
+      ]
+    },
+    "Confidence": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ]
+    },
+    "ImageAttachment": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "mimeType": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "mimeType",
+        "size"
       ]
     },
     "Phase": {

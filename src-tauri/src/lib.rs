@@ -1,4 +1,5 @@
 pub mod ai;
+mod assist_commands;
 mod backup;
 mod error;
 mod feature_commands;
@@ -173,7 +174,8 @@ async fn ai_send(
     state: State<'_, AppState>,
     ai_state: State<'_, AiState>,
 ) -> Result<ai::Session> {
-    let (context, citations) = feature_commands::grounding(&state, &input, false).await?;
+    let (context, citations) =
+        feature_commands::grounding(&state, &ai_state.0, &input, false).await?;
     ai::send_grounded(ai_state.0.clone(), context, input, on_event, citations).await
 }
 #[tauri::command]
@@ -639,6 +641,11 @@ pub fn run() {
             feature_commands::proposition_save,
             feature_commands::reasoning_chain_save,
             feature_commands::review_save,
+            assist_commands::review_check,
+            assist_commands::concepts_extract,
+            assist_commands::chains_suggest,
+            assist_commands::chat_image_add,
+            assist_commands::chat_image_read,
             feature_commands::graph_layout_save,
             feature_commands::source_open,
             feature_commands::session_set_study,

@@ -65,10 +65,7 @@ const server = http.createServer(async (req, res) => {
     return;
   }
   if (classifier) {
-    const text = JSON.stringify({
-      tier: "coding",
-      reason: "This fixture identifies code-level recursion tutoring.",
-    });
+    const text = JSON.stringify(structuredFixture(context));
     const answer =
       provider === "openai"
         ? {
@@ -167,3 +164,63 @@ server.listen(0, "127.0.0.1", () =>
     `Isolated fixture API: http://127.0.0.1:${server.address().port}`,
   ),
 );
+
+// Synthetic structured answers for the Cheap-tier study assistant tasks.
+function structuredFixture(context) {
+  if (context.includes("Task: recall_check"))
+    return {
+      suggestedRating: "hard",
+      feedback:
+        "You have the right quantities, but impulse equals the change in momentum, not energy.",
+      missingPoint: "J = F·Δt = Δp",
+    };
+  if (context.includes("Task: query_expand"))
+    return { terms: ["impulse", "momentum", "collision", "force", "velocity"] };
+  if (context.includes("Task: concept_extract"))
+    return {
+      concepts: [
+        {
+          title: "Momentum is mass times velocity",
+          body: "Momentum p = m·v is a vector, so its direction follows the velocity.",
+          citationLabels: [],
+        },
+        {
+          title: "Doubling speed doubles momentum",
+          body: "With mass fixed, momentum is proportional to velocity.",
+          citationLabels: [],
+        },
+      ],
+      links: [
+        {
+          title: "From velocity to momentum",
+          explanation: "Momentum depends on velocity, so changing speed changes momentum in proportion.",
+          steps: ["new:0", "new:1"],
+        },
+      ],
+    };
+  if (context.includes("Task: chain_suggest")) {
+    const ids = [
+      ...new Set(
+        context.match(
+          /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g,
+        ) ?? [],
+      ),
+    ];
+    return ids.length >= 3
+      ? {
+          chains: [
+            {
+              title: "From force to momentum change",
+              explanation:
+                "A net force acting over time is an impulse, and impulse changes momentum.",
+              steps: ids.slice(0, 3),
+            },
+          ],
+        }
+      : { chains: [] };
+  }
+  return {
+    tier: "coding",
+    reason: "This fixture identifies code-level recursion tutoring.",
+  };
+}

@@ -134,3 +134,107 @@ export function PlanStatus({
     </div>
   );
 }
+
+export type Confidence = "low" | "medium" | "high";
+const confidenceLabels: [Confidence, string][] = [
+  ["low", "Guessing"],
+  ["medium", "Fairly sure"],
+  ["high", "Certain"],
+];
+/**
+ * Structured confidence for Measure and Practice answers, sent with the turn
+ * so learners don't have to type it, and so confident errors can be caught.
+ */
+export function ConfidencePills({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: Confidence | null;
+  disabled: boolean;
+  onChange: (value: Confidence | null) => void;
+}) {
+  return (
+    <div className="confidence-pills" role="group" aria-label="Your confidence">
+      <span>How sure are you?</span>
+      {confidenceLabels.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          disabled={disabled}
+          aria-pressed={value === id}
+          onClick={() => onChange(value === id ? null : id)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * A single suggested next step beside the stepper: fix confident errors first,
+ * otherwise move on once the current phase has had a couple of exchanges.
+ */
+export function PhaseTransition({
+  phase,
+  flagged,
+  answered,
+  busy,
+  onReview,
+  onPhase,
+}: {
+  phase: Phase;
+  flagged: number;
+  answered: number;
+  busy: boolean;
+  onReview?: () => void;
+  onPhase: (p: Phase) => void;
+}) {
+  const next = transition(phase, flagged, answered, !!onReview);
+  if (!next) return null;
+  return (
+    <button
+      className="phase-transition"
+      disabled={busy}
+      title={next.hint}
+      onClick={() => (next.phase ? onPhase(next.phase) : onReview?.())}
+    >
+      {next.label}
+      <ArrowRight size={12} />
+    </button>
+  );
+}
+export function transition(
+  phase: Phase,
+  flagged: number,
+  answered: number,
+  canReview: boolean,
+): { label: string; hint: string; phase?: Phase } | null {
+  if (flagged > 0 && canReview && phase !== "teach")
+    return {
+      label: `Fix ${flagged} confident ${flagged === 1 ? "error" : "errors"}`,
+      hint: "Answers you were sure of but got wrong are the most valuable to repair.",
+    };
+  if (answered < 2) return null;
+  if (phase === "measure")
+    return {
+      label: "Move to Teach",
+      hint: "The diagnostic has enough answers. Learn the shaky parts next.",
+      phase: "teach",
+    };
+  if (phase === "plan")
+    return { label: "Start teaching", hint: "Begin the plan.", phase: "teach" };
+  if (phase === "teach")
+    return {
+      label: "Move to Practice",
+      hint: "Try problems yourself before seeing answers.",
+      phase: "practice",
+    };
+  if (canReview)
+    return {
+      label: "Review weak spots",
+      hint: "Spaced review of saved ideas, confident errors first.",
+    };
+  return null;
+}

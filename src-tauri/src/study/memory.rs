@@ -38,7 +38,8 @@ fn citation(
         label: String::new(),
     }
 }
-fn query_terms(query: &str) -> String {
+/// FTS5 terms for the question plus any AI-expanded keywords (already sanitized).
+pub(crate) fn query_terms(query: &str, expanded: &[String]) -> String {
     let stop = [
         "a", "an", "the", "what", "which", "how", "why", "does", "do", "is", "are", "of", "in",
         "to", "and", "or", "for", "me", "my", "explain", "please", "can", "you", "about", "this",
@@ -51,7 +52,23 @@ fn query_terms(query: &str) -> String {
         .filter(|w| !stop.contains(&w.as_str()))
         .take(20)
         .map(|s| format!("\"{s}\"*"))
-        .collect::<Vec<_>>()
+        .chain(expanded.iter().take(8).filter_map(|term| {
+            let words = pattern
+                .find_iter(term)
+                .map(|m| m.as_str().to_lowercase())
+                .collect::<Vec<_>>();
+            match words.len() {
+                1 => Some(format!("\"{}\"*", words[0])),
+                2 => Some(format!("\"{} {}\"", words[0], words[1])),
+                _ => None,
+            }
+        }))
+        .fold(Vec::<String>::new(), |mut terms, term| {
+            if !terms.contains(&term) {
+                terms.push(term);
+            }
+            terms
+        })
         .join(" OR ")
 }
 fn update_index(context: &Context, root: &Path, class: Uuid) -> Result<Connection> {
@@ -160,6 +177,7 @@ pub fn search(
     classes: &[(crate::vault::ClassSummary, std::path::PathBuf)],
     query: &str,
     chapter: Option<Uuid>,
+    expanded: &[String],
 ) -> Result<Vec<Citation>> {
     if query.len() > 1000 {
         return Err(AppError::new(
@@ -167,7 +185,7 @@ pub fn search(
             "Use up to 1,000 characters for a memory query.",
         ));
     }
-    let terms = query_terms(query);
+    let terms = query_terms(query, expanded);
     let clean_pattern = regex::Regex::new(r"[^\pL\pN_\s]").unwrap();
     let mut candidates = vec![];
     for (class, root) in classes {
@@ -395,4 +413,23 @@ pub fn save_chain(context: &Context, root: &Path, input: ChainInput) -> Result<S
         expected,
     )?;
     status(root)
+}
+
+#[cfg(test)]
+mod expansion_tests {
+    #[test]
+    fn expanded_terms_join_the_literal_query_without_duplicates() {
+        let base = super::query_terms("What is impulse?", &[]);
+        assert_eq!(base, "\"impulse\"*");
+        let merged = super::query_terms(
+            "What is impulse?",
+            &[
+                "impulse".into(),
+                "change in".into(),
+                "momentum".into(),
+                "a b c".into(),
+            ],
+        );
+        assert_eq!(merged, "\"impulse\"* OR \"change in\" OR \"momentum\"*");
+    }
 }

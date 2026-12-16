@@ -105,6 +105,12 @@ const attributionSchema = z.object({
     .default("api-key"),
 });
 export type Attribution = z.infer<typeof attributionSchema>;
+export const imageAttachmentSchema = z.object({
+  id: z.string().uuid(),
+  mimeType: z.string(),
+  size: z.number().int().nonnegative(),
+});
+export type ImageAttachment = z.infer<typeof imageAttachmentSchema>;
 const messageSchema = z.object({
   id: z.uuid(),
   role: z.enum(["user", "assistant"]),
@@ -119,6 +125,8 @@ const messageSchema = z.object({
   operationIds: z.array(z.uuid()),
   usage: usageSchema.nullable(),
   estimatedUsd: z.number().nullable(),
+  confidence: z.enum(["low", "medium", "high"]).nullable().optional(),
+  attachments: z.array(imageAttachmentSchema).optional(),
 });
 export type ChatMessage = z.infer<typeof messageSchema>;
 export const sessionSchema = z.object({
@@ -179,6 +187,12 @@ export type SendInput = {
   chapterId?: string | null;
   phase?: Phase;
   memoryScope?: SearchScope | null;
+  /** Structured confidence for Measure and Practice answers. */
+  confidence?: "low" | "medium" | "high" | null;
+  /** Images stored with `aiApi.addImage`; they route the turn to Vision. */
+  attachmentIds?: string[];
+  /** Grounds a "Fix in chat" turn in a saved idea's own sources. */
+  propositionId?: string | null;
 };
 export const aiApi = {
   subscriptionSetup: async () =>
@@ -242,6 +256,12 @@ export const aiApi = {
   cancel: async (requestId: string) => {
     await invoke("ai_cancel", { requestId });
   },
+  addImage: async (classId: string, data: string) =>
+    imageAttachmentSchema.parse(
+      await invoke("chat_image_add", { classId, data }),
+    ),
+  readImage: async (classId: string, id: string) =>
+    z.string().parse(await invoke("chat_image_read", { classId, id })),
   manage: async (destination: string) => {
     await invoke("ai_manage", { destination });
   },

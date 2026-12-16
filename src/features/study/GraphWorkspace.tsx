@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import { GitBranch, Network, Plus, Save, ZoomIn, ZoomOut } from "lucide-react";
+import {
+  Check,
+  GitBranch,
+  LoaderCircle,
+  Network,
+  Plus,
+  Save,
+  Sparkles,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
 import { Modal } from "../../components/Modal";
-import { studyApi } from "../../lib/study";
+import { studyApi, type ChainProposal } from "../../lib/study";
 import { errorMessage } from "../../lib/ipc";
 import type { ClassSummary } from "../../lib/contracts";
 import type { Citation, Idea, Chain } from "../../lib/study-contracts";
@@ -9,10 +20,12 @@ import { useStudy } from "./useStudy";
 import { CitationButtons } from "./SourceViewer";
 export function GraphWorkspace({
   classroom,
+  aiReady = false,
   onSource,
   onSaved,
 }: {
   classroom: ClassSummary;
+  aiReady?: boolean;
   onSource: (c: Citation) => void;
   onSaved: () => void;
 }) {
@@ -28,6 +41,9 @@ export function GraphWorkspace({
   const [body, setBody] = useState("");
   const [steps, setSteps] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [proposals, setProposals] = useState<ChainProposal[] | null>(null);
+  const [savingChain, setSavingChain] = useState<number | null>(null);
   const drag = useRef<{
     id: string;
     x: number;
@@ -96,6 +112,47 @@ export function GraphWorkspace({
       setBusy(false);
     }
   }
+  async function suggest() {
+    setSuggesting(true);
+    state.setError("");
+    try {
+      setProposals(await studyApi.suggestChains(classroom.id));
+    } catch (e) {
+      state.setError(errorMessage(e));
+    } finally {
+      setSuggesting(false);
+    }
+  }
+  /** Persists one confirmed proposal through the normal chain command. */
+  async function accept(index: number) {
+    const proposal = proposals?.[index];
+    if (!proposal) return;
+    setSavingChain(index);
+    state.setError("");
+    try {
+      state.setData(
+        await studyApi.chain(classroom.id, {
+          id: null,
+          expectedRevision: null,
+          title: proposal.title,
+          explanation: proposal.explanation,
+          steps: proposal.steps,
+          citations: [],
+        }),
+      );
+      setProposals((list) => {
+        const rest = list?.filter((_, i) => i !== index) ?? [];
+        return rest.length ? rest : null;
+      });
+      onSaved();
+    } catch (e) {
+      state.setError(errorMessage(e));
+    } finally {
+      setSavingChain(null);
+    }
+  }
+  const ideaTitle = (id: string) =>
+    state.data.propositions.find((p) => p.id === id)?.title ?? "Missing idea";
   return (
     <div className="knowledge-workspace">
       <div className="knowledge-heading">
@@ -126,8 +183,86 @@ export function GraphWorkspace({
             <GitBranch size={14} />
             Link a chain
           </button>
+          {aiReady && (
+            <button
+              className="button secondary small"
+              disabled={
+                classroom.readOnly ||
+                suggesting ||
+                state.data.propositions.length < 2
+              }
+              onClick={() => void suggest()}
+              title="Your Cheap model proposes chains; you confirm each one"
+            >
+              {suggesting ? (
+                <LoaderCircle size={14} className="spin" />
+              ) : (
+                <Sparkles size={14} />
+              )}
+              Auto-link chains with AI
+            </button>
+          )}
         </div>
       </div>
+      {proposals && (
+        <section
+          className="chain-proposals"
+          aria-label="Proposed reasoning chains"
+        >
+          <header>
+            <Sparkles size={13} />
+            {proposals.length
+              ? "Proposed reasoning chains. Save the ones that are right."
+              : "No new connections found between these ideas."}
+            <button
+              className="icon-button"
+              aria-label="Dismiss proposed chains"
+              onClick={() => setProposals(null)}
+            >
+              <X size={12} />
+            </button>
+          </header>
+          {proposals.map((p, i) => (
+            <article key={`${p.title}${i}`}>
+              <div>
+                <strong>{p.title}</strong>
+                <ol>
+                  {p.steps.map((id) => (
+                    <li key={id}>{ideaTitle(id)}</li>
+                  ))}
+                </ol>
+                <p className="muted">{p.explanation}</p>
+              </div>
+              <div className="chain-proposal-actions">
+                <button
+                  className="button primary small"
+                  disabled={savingChain !== null}
+                  onClick={() => void accept(i)}
+                >
+                  {savingChain === i ? (
+                    <LoaderCircle size={12} className="spin" />
+                  ) : (
+                    <Check size={12} />
+                  )}
+                  Save chain
+                </button>
+                <button
+                  className="button ghost small"
+                  disabled={savingChain !== null}
+                  onClick={() =>
+                    setProposals((list) => {
+                      const rest = list?.filter((_, j) => j !== i) ?? [];
+                      return rest.length ? rest : null;
+                    })
+                  }
+                >
+                  Skip
+                </button>
+              </div>
+            </article>
+          ))}
+        </section>
+      )}
       {state.error && (
         <p role="alert" className="notice error">
           {state.error}

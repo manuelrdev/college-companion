@@ -140,6 +140,8 @@ Keep the working library itself outside cloud folders; the cloud folder is only 
 - **Review queue.** Every saved idea becomes an FSRS-5 card with stability, difficulty, and a due date. You rate your confidence, try to recall, reveal, then grade **Again / Hard / Good / Easy**. Confident errors come back first (hypercorrection, Butterfield & Metcalfe 2001) and chapters are interleaved.
 - **Calibration.** The queue shows how often your "Certain" answers were actually right.
 - **Study chips.** One click starts an **Interleaved retrieval drill** or a **Feynman self-explanation**.
+- **AI study help.** Check a recall attempt with AI and get a suggested rating, jump from a missed card straight into a Teach session with **Fix in chat**, save concepts the tutor extracts from an answer, auto-link ideas into reasoning chains, and pick a confidence with one click. You confirm everything before it is saved. [Details](docs/learning-science.md#ai-study-help).
+- **Images in chat.** Paste, drop, or pick a photo of handwriting, a slide, or a diagram; it goes to your Vision model.
 - **Profile picture.** Choose a photo in your profile; it is cropped to 192×192 and syncs with your library.
 
 Review cards are stored in each class and sync with it. Full write-up: [learning science](docs/learning-science.md).

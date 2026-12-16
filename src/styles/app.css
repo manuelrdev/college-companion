@@ -4867,3 +4867,209 @@ button:focus-visible {
   gap: 8px;
   flex-wrap: wrap;
 }
+
+/* 0.10 AI study help */
+.stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 27px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-shrink: 0;
+}
+.stepper-row .learning-stepper {
+  padding: 0;
+  border: 0;
+}
+.phase-transition {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--accent-primary);
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+  border-radius: 16px;
+  padding: 5px 11px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+.phase-transition:disabled {
+  opacity: 0.5;
+}
+.confidence-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 2px 8px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.confidence-pills button {
+  border: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 14px;
+  padding: 4px 10px;
+  font-size: 11px;
+}
+.confidence-pills button[aria-pressed="true"] {
+  border-color: var(--accent-primary);
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+}
+.confidence-tag {
+  display: inline-block;
+  margin-top: 6px;
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 10px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+.confidence-tag.high {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+.composer-images,
+.message-images {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.composer-images {
+  padding: 0 2px 8px;
+  font-size: 11px;
+}
+.composer-images figure {
+  position: relative;
+  margin: 0;
+}
+.composer-images img {
+  width: 56px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+}
+.composer-images figure .icon-button {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  background: var(--bg-elevated);
+  border-radius: 50%;
+}
+.message-images {
+  margin-top: 8px;
+}
+.message-images img {
+  max-width: 220px;
+  max-height: 160px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+}
+.message-image-missing {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.extraction-strip,
+.chain-proposals {
+  margin-top: 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  padding: 10px 12px;
+  font-size: 12px;
+}
+.extraction-strip header,
+.chain-proposals header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+.extraction-strip header .icon-button,
+.chain-proposals header .icon-button {
+  margin-left: auto;
+}
+.extraction-strip ul {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.extraction-strip label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+.extraction-strip small {
+  color: var(--text-muted);
+}
+.extraction-link span {
+  color: var(--text-muted);
+}
+.extraction-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.chain-proposals {
+  margin: 0 0 12px;
+}
+.chain-proposals article {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.chain-proposals article:first-of-type {
+  margin-top: 8px;
+}
+.chain-proposals ol {
+  margin: 6px 0;
+  padding-left: 18px;
+  color: var(--text-primary);
+}
+.chain-proposal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.review-check {
+  border-left: 3px solid var(--accent-primary);
+  background: var(--accent-soft);
+  border-radius: 6px;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+.review-check p {
+  margin: 0 0 4px;
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+}
+.review-check small {
+  color: var(--text-muted);
+}
+.review-ratings .button.suggested {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+.review-missed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

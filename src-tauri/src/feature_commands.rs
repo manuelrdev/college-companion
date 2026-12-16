@@ -62,18 +62,48 @@ pub async fn theme_apply_school(
 
 pub async fn grounding(
     state: &AppState,
+    ai_state: &ai::SharedAi,
     input: &ai::SendInput,
     required: bool,
 ) -> Result<(ai::NativeContext, Vec<study::records::Citation>)> {
     let input = input.clone();
-    with_service(state, move |vault| ground_local(vault, &input, required)).await
+    // Optional conceptual expansion; empty (literal search) when offline or slow.
+    let expanded = if input.memory_scope.is_some()
+        && input.proposition_id.is_none()
+        && input.retry_message_id.is_none()
+    {
+        ai::assist::expand_query(ai_state, Some(input.class_id), &input.prompt).await
+    } else {
+        vec![]
+    };
+    with_service(state, move |vault| {
+        ground_local(vault, &input, required, &expanded)
+    })
+    .await
 }
 pub(crate) fn ground_local(
     vault: &mut crate::vault::VaultService,
     input: &ai::SendInput,
     required: bool,
+    expanded: &[String],
 ) -> Result<(ai::NativeContext, Vec<study::records::Citation>)> {
     let class = input.class_id;
+    if let Some(id) = input.proposition_id {
+        // "Fix in chat": ground the turn in the saved idea's own sources.
+        let context = vault.chat_context(class)?;
+        let idea: study::records::Proposition = storage::read_json(&storage::safe_join(
+            &context.0,
+            &format!("memory/propositions/{id}.json"),
+        )?)?;
+        let mut citations = idea.citations;
+        citations.truncate(8);
+        for (i, citation) in citations.iter_mut().enumerate() {
+            citation.validate()?;
+            citation.label = format!("S{}", i + 1);
+            citation.excerpt = citation.excerpt.chars().take(2400).collect();
+        }
+        return Ok((context, citations));
+    }
     let mut chapter = input.chapter_id;
     let scope = input.memory_scope;
     let mut query = input.prompt.clone();
@@ -123,6 +153,7 @@ pub(crate) fn ground_local(
             } else {
                 None
             },
+            expanded,
         )?
     } else if let Some(id) = chapter {
         study::memory::chapter_context(&context.0, class, id)?
@@ -427,11 +458,13 @@ pub async fn memory_search(
     scope: crate::index::SearchScope,
     class_id: Option<Uuid>,
     state: State<'_, AppState>,
+    ai_state: State<'_, AiState>,
 ) -> Result<Vec<study::records::Citation>> {
+    let expanded = ai::assist::expand_query(&ai_state.0, class_id, &query).await;
     with_service(&state, move |s| {
         let context = s.local_context()?;
         let classes = s.scoped_classes(scope, class_id)?;
-        study::memory::search(&context, &classes, &query, None)
+        study::memory::search(&context, &classes, &query, None, &expanded)
     })
     .await
 }
@@ -445,7 +478,7 @@ pub async fn memory_ask(
     if input.memory_scope.is_none() {
         input.memory_scope = Some(crate::index::SearchScope::Semester);
     }
-    let (context, citations) = grounding(&state, &input, true).await?;
+    let (context, citations) = grounding(&state, &ai_state.0, &input, true).await?;
     ai::send_grounded(ai_state.0.clone(), context, input, on_event, citations).await
 }
 #[tauri::command]

@@ -1,7 +1,11 @@
-College Companion 0.9.1 — Windows Check update fix
+College Companion 0.10.0: AI study help
 
-• Fixed: on Windows, pressing Settings → Check update closed the app. The update check used more memory on the app's interface thread than Windows allows, which ended the process. The check now runs within those limits, and the Windows app reserves the same interface-thread space as the Mac app.
-• Windows release testing now opens Settings and presses Check update on a real installation, and blocks the release if the app closes.
-• Because Check update could not run on Windows 0.9.0 and earlier, install this version once on Windows by downloading College-Companion_x64-setup.exe from the release. Your library, settings, and sign-ins are kept. Later updates work from Settings again.
+• Check attempt with AI: in the Review queue, your Cheap model compares your recall attempt with the saved idea and its sources, explains what is missing, and highlights a suggested rating. You still choose Again, Hard, Good, or Easy.
+• Fix in chat: from a confident error, or right after you rate a card Again, open a Teach session that already has the idea, your wrong attempt, and the idea's own sources.
+• Extracted concepts: after a Teach or Measure answer, 2 to 4 key ideas (and optional links) are proposed below it. Save selected adds them, with their sources, to the Review queue and Knowledge graph.
+• Auto-link chains with AI: the Knowledge graph proposes reasoning chains between your saved ideas. Each one is saved only when you confirm it.
+• Confidence pills: in Measure and Practice, choose Guessing, Fairly sure, or Certain with your answer. A next-step chip beside the phase stepper suggests fixing confident errors first, then moving on.
+• Images in chat: paste, drop, or pick PNG, JPEG, GIF, or WebP images (up to 4, 5 MB each). They are stored with the class, sync with it, and go only to your Vision model.
+• Smarter search: library search and grounded chat add a few related keywords so differently worded notes still match. Offline or slow setups search exactly as before.
 
-Includes everything in 0.9.0. Existing plan-only AI restrictions remain unchanged. No billing, credits, subscriptions, or certificate purchases were added.
+Every AI helper uses only your saved Cheap model (images use Vision), runs under the existing plan-only rules, is recorded in local usage history, and never falls back to another model. No billing, credits, API keys, or subscriptions were added. Existing libraries open unchanged.
