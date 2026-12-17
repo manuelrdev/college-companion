@@ -8,14 +8,14 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 macro_rules! record {
-    ($name:ident { $($field:ident : $ty:ty),* $(,)? })=>{
+    ($name:ident { $($(#[$meta:meta])* $field:ident : $ty:ty),* $(,)? })=>{
         #[derive(Debug,Clone,Serialize,Deserialize,JsonSchema)]
         #[serde(rename_all="camelCase",deny_unknown_fields)]
         pub struct $name {
             #[schemars(range(min=1,max=1))] pub schema_version:u32,
             pub id:Uuid,pub revision_id:Uuid,pub parent_revision_ids:Vec<Uuid>,
             pub writer_device_id:Uuid,pub created_at:DateTime<Utc>,pub updated_at:DateTime<Utc>,
-            $(pub $field:$ty),*
+            $($(#[$meta])* pub $field:$ty),*
         }
         impl RevisionRecord for $name {
             fn id(&self)->Uuid{self.id} fn revision(&self)->Uuid{self.revision_id} fn parents(&self)->&[Uuid]{&self.parent_revision_ids}
@@ -81,7 +81,28 @@ record!(Chapter {
     goal: String
 });
 record!(Material {title:String,chapter_id:Option<Uuid>,filename:String,kind:String,original_path:String,sha256:String,size:u64,status:String,error:Option<String>,warnings:Vec<String>,chunk_count:usize});
-record!(Proposition {title:String,body:String,citations:Vec<Citation>});
+/// How deep an idea or trajectory milestone goes: a first intuition, the core
+/// mechanics, or mastery-level edge cases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum MasteryTier {
+    Primer,
+    Core,
+    Mastery,
+}
+/// Most prerequisite edges one idea may declare.
+pub const MAX_PREREQUISITES: usize = 32;
+record!(Proposition {
+    title: String,
+    body: String,
+    citations: Vec<Citation>,
+    /// Ideas that must be understood first. Edges always keep the knowledge
+    /// graph acyclic; they are validated against the whole class before saving.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    prerequisites: Vec<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mastery_tier: Option<MasteryTier>,
+});
 record!(ReasoningChain {title:String,steps:Vec<Uuid>,explanation:String,citations:Vec<Citation>});
 
 fn invalid() -> AppError {
@@ -133,7 +154,16 @@ impl Material {
 }
 impl Proposition {
     fn validate_fields(&self) -> Result<()> {
-        if self.body.len() > 16000 {
+        if self.body.len() > 16000
+            || self.prerequisites.len() > MAX_PREREQUISITES
+            || self.prerequisites.contains(&self.id)
+            || self
+                .prerequisites
+                .iter()
+                .collect::<std::collections::HashSet<_>>()
+                .len()
+                != self.prerequisites.len()
+        {
             return Err(invalid());
         }
         validate_citations(&self.citations)
@@ -215,6 +245,16 @@ pub struct IdeaInput {
     pub title: String,
     pub body: String,
     pub citations: Vec<Citation>,
+}
+/// Replaces one idea's prerequisite edges and depth tier.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IdeaLinksInput {
+    pub id: Uuid,
+    pub expected_revision: Uuid,
+    pub prerequisites: Vec<Uuid>,
+    #[serde(default)]
+    pub mastery_tier: Option<MasteryTier>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

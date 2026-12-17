@@ -1,7 +1,7 @@
 {
   "name": "college-companion",
   "private": true,
-  "version": "0.10.1",
+  "version": "0.11.0",
   "type": "module",
   "packageManager": "pnpm@11.25.0",
   "scripts": {

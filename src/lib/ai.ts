@@ -127,7 +127,37 @@ const messageSchema = z.object({
   estimatedUsd: z.number().nullable(),
   confidence: z.enum(["low", "medium", "high"]).nullable().optional(),
   attachments: z.array(imageAttachmentSchema).optional(),
+  context: z
+    .object({
+      budgetTokens: z.number().int(),
+      approxTokens: z.number().int(),
+      dagNodes: z.number().int(),
+      sourceChunks: z.number().int(),
+      recentTurns: z.number().int(),
+      summarizedTurns: z.number().int(),
+      trajectoryMilestones: z.number().int(),
+    })
+    .optional(),
 });
+export type ContextStats = NonNullable<
+  z.infer<typeof messageSchema>["context"]
+>;
+export const masteryTierSchema = z.enum(["primer", "core", "mastery"]);
+export type MasteryTier = z.infer<typeof masteryTierSchema>;
+export const trajectorySchema = z.object({
+  title: z.string(),
+  milestones: z.array(
+    z.object({
+      id: z.uuid(),
+      title: z.string(),
+      stage: masteryTierSchema,
+      focus: z.string().optional().default(""),
+      covered: z.boolean().optional().default(false),
+    }),
+  ),
+  updatedAt: z.string(),
+});
+export type Trajectory = z.infer<typeof trajectorySchema>;
 export type ChatMessage = z.infer<typeof messageSchema>;
 export const sessionSchema = z.object({
   schemaVersion: z.union([z.literal(1), z.literal(2)]),
@@ -144,6 +174,15 @@ export const sessionSchema = z.object({
   chapterId: z.uuid().nullable().optional(),
   phase: phaseSchema.optional(),
   citationMap: z.record(z.string(), citationSchema.array()).optional(),
+  trajectory: trajectorySchema.optional(),
+  summary: z
+    .object({
+      text: z.string(),
+      throughMessageId: z.uuid(),
+      summarizedMessages: z.number().int(),
+      updatedAt: z.string(),
+    })
+    .optional(),
 });
 export type Session = z.infer<typeof sessionSchema>;
 const sessionSummarySchema = z.object({

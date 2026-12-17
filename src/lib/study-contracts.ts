@@ -46,6 +46,8 @@ export type Material = z.infer<typeof materialSchema>;
 export const ideaSchema = record.extend({
   body: z.string(),
   citations: z.array(citationSchema),
+  prerequisites: z.array(z.uuid()).optional(),
+  masteryTier: z.enum(["primer", "core", "mastery"]).nullable().optional(),
 });
 export type Idea = z.infer<typeof ideaSchema>;
 export const chainSchema = record.extend({

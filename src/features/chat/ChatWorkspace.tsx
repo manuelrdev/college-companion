@@ -1,4 +1,9 @@
 import {
+  ContextBudget,
+  TrajectoryPanel,
+  extendPrompt,
+} from "./TrajectoryPanel";
+import {
   lazy,
   Suspense,
   useEffect,
@@ -526,6 +531,34 @@ export function ChatWorkspace({
       onBusyChange(false);
     }
   }
+  async function toggleMilestone(milestoneId: string, covered: boolean) {
+    const current = currentSession.current;
+    if (!current || busy || loading || classroom.readOnly) return;
+    setLoading(true);
+    onBusyChange(true);
+    try {
+      setCurrent(
+        await studyApi.setMilestone(
+          classroom.id,
+          current.id,
+          current.revisionId,
+          milestoneId,
+          covered,
+        ),
+      );
+      onSaved();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+      onBusyChange(false);
+    }
+  }
+  async function extendTrajectory() {
+    setPrompt(extendPrompt(currentSession.current?.trajectory));
+    if (phase !== "plan") await studySettings("plan");
+    textarea.current?.focus();
+  }
   async function studySettings(nextPhase: Phase, nextChapter = chapterId) {
     if (busy || attaching || loading || classroom.readOnly) return;
     const previousPhase = phase,
@@ -699,6 +732,15 @@ export function ChatWorkspace({
           />
         )}
       </div>
+      {session?.trajectory && (
+        <TrajectoryPanel
+          trajectory={session.trajectory}
+          busy={busy || attaching || loading}
+          readOnly={classroom.readOnly}
+          onToggle={(id, covered) => void toggleMilestone(id, covered)}
+          onExtend={() => void extendTrajectory()}
+        />
+      )}
       <div className="chat-source-controls">
         <label>
           Chapter focus
@@ -1256,6 +1298,7 @@ function Message({
                 {providerNames[message.attribution.provider]}
               </span>
             )}
+            {message.context && <ContextBudget stats={message.context} />}
           </div>
         )}
         {extraction}

@@ -1348,6 +1348,8 @@ mod tests {
                 chapter_id: None,
                 phase: Default::default(),
                 citation_map: Default::default(),
+                trajectory: None,
+                summary: None,
             };
             write_revision(
                 path,

@@ -23,11 +23,22 @@ Techniques Dunlosky et al. rated low utility (rereading, highlighting, summarizi
 `phase_guidance` in [src-tauri/src/ai/mod.rs](../src-tauri/src/ai/mod.rs) adds one block to the system prompt for the selected phase:
 
 - **Measure**: a 2–4 question diagnostic pre-test, one question at a time, each with a confidence rating; no answers before attempts; confident errors called out.
-- **Plan**: spaced sessions at roughly 1/3/7/14 days, each with a retrieval activity, interleaving chapters, weakest areas first.
+- **Plan**: a Learning Trajectory for everything the learner asked to learn, in one continuous session: Primer → Core Mechanics → Mastery / Edge Cases, prerequisites first, weakest areas early, each milestone with a retrieval activity and spaced, interleaved revisits. The tutor never asks the learner to narrow a broad request to one outcome.
 - **Teach**: dual coding (worked example plus a diagram or table) and a why/how self-explanation check before new material.
 - **Practice**: interleaved transfer problems; the learner attempts first and nothing is revealed until then; confidence with every attempt.
 
 A direct question is still answered in every phase. The routing tiers and billing rules are unchanged: the phase only shapes the tutoring text.
+
+## Single-session masterclasses
+
+A complex topic can be studied deeply in one session instead of many fragments.
+
+- **Learning trajectory.** After a Plan reply, the Cheap model saves the plan as structured milestones (Primer, Core mechanics, Mastery & edge cases) on the session. The trajectory panel under the phase stepper shows progress; tick a milestone when you can explain it. In Teach and Practice the tutor works through the current milestone in depth.
+- **Modify / Extend trajectory.** The button (and the matching study chip) switches to Plan and pre-fills a prompt to add missing areas or go deeper. The tutor presents the full updated trajectory; milestones you already covered keep their progress.
+- **Prerequisite graph.** Ideas can list prerequisites. In the Knowledge graph, open an idea to set what it needs first and its depth; the graph draws dashed prerequisite arrows, and **Layered** places prerequisites on the left. Rust rejects any edge that would create a loop, so the graph stays a DAG.
+- **Bounded context.** Each reply gets a fixed ~20k-token context in four slots: pinned learning state (10%: trajectory progress, phase, confident errors and repeated lapses), knowledge (30%: the ideas related to the question plus their prerequisite ancestors in topological order, then source excerpts), a rolling summary of older turns (15%), and recent turns verbatim (45%). Older turns are summarized in batches on the Cheap model; if that fails, the reply still uses the recent turns. The line under each reply shows what it saw, for example "12 recent turns · 40 summarized · 5 graph ideas · 2 sources · ~14k/20k tokens".
+
+Sessions hold up to 600 messages.
 
 ## Study chips
 

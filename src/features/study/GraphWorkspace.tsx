@@ -17,6 +17,7 @@ import { errorMessage } from "../../lib/ipc";
 import type { ClassSummary } from "../../lib/contracts";
 import type { Citation, Idea, Chain } from "../../lib/study-contracts";
 import { useStudy } from "./useStudy";
+import { dependents, layeredPositions, wouldCycle } from "../../lib/dag";
 import { CitationButtons } from "./SourceViewer";
 export function GraphWorkspace({
   classroom,
@@ -34,6 +35,8 @@ export function GraphWorkspace({
     {},
   );
   const [zoom, setZoom] = useState(1);
+  const [arrangement, setArrangement] = useState<"free" | "layered">("free");
+  const [linking, setLinking] = useState(false);
   const [selected, setSelected] = useState<Idea | null>(null);
   const [selectedChain, setSelectedChain] = useState<Chain | null>(null);
   const [dialog, setDialog] = useState<"idea" | "chain" | null>(null);
@@ -53,8 +56,13 @@ export function GraphWorkspace({
   useEffect(() => {
     setPositions(state.data.layout?.positions ?? {});
   }, [state.data.layout]);
+  const layered =
+    arrangement === "layered"
+      ? layeredPositions(state.data.propositions)
+      : null;
   function point(id: string, index: number): [number, number] {
     return (
+      layered?.[id] ??
       positions[id] ?? [
         500 +
           Math.cos(
@@ -110,6 +118,35 @@ export function GraphWorkspace({
       state.setError(errorMessage(e));
     } finally {
       setBusy(false);
+    }
+  }
+  async function saveLinks(
+    idea: Idea,
+    prerequisites: string[],
+    masteryTier: Idea["masteryTier"] = idea.masteryTier,
+  ) {
+    if (wouldCycle(state.data.propositions, idea.id, prerequisites)) {
+      state.setError(
+        "That prerequisite would create a loop: it already depends on this idea.",
+      );
+      return;
+    }
+    setLinking(true);
+    state.setError("");
+    try {
+      const data = await studyApi.links(classroom.id, {
+        id: idea.id,
+        expectedRevision: idea.revisionId,
+        prerequisites,
+        masteryTier: masteryTier ?? null,
+      });
+      state.setData(data);
+      setSelected(data.propositions.find((p) => p.id === idea.id) ?? null);
+      onSaved();
+    } catch (e) {
+      state.setError(errorMessage(e));
+    } finally {
+      setLinking(false);
     }
   }
   async function suggest() {
@@ -288,6 +325,23 @@ export function GraphWorkspace({
             <button className="text-link" onClick={() => setZoom(1)}>
               Reset view
             </button>
+            <div className="graph-arrangement" role="group" aria-label="Layout">
+              <button
+                className={arrangement === "free" ? "active" : ""}
+                aria-pressed={arrangement === "free"}
+                onClick={() => setArrangement("free")}
+              >
+                Free
+              </button>
+              <button
+                className={arrangement === "layered" ? "active" : ""}
+                aria-pressed={arrangement === "layered"}
+                title="Prerequisites on the left, ideas that build on them to the right"
+                onClick={() => setArrangement("layered")}
+              >
+                Layered
+              </button>
+            </div>
           </div>
           {!state.data.propositions.length ? (
             <div className="graph-real-empty">
@@ -319,7 +373,42 @@ export function GraphWorkspace({
                     fill="var(--accent-secondary)"
                   />
                 </marker>
+                <marker
+                  id="prereq-arrow"
+                  viewBox="0 0 10 10"
+                  refX="26"
+                  refY="5"
+                  markerWidth="6"
+                  markerHeight="6"
+                  orient="auto"
+                >
+                  <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--text-muted)" />
+                </marker>
               </defs>
+              {state.data.propositions.flatMap((idea, b) =>
+                (idea.prerequisites ?? []).map((p) => {
+                  const a = state.data.propositions.findIndex(
+                    (n) => n.id === p,
+                  );
+                  if (a < 0) return null;
+                  const from = point(p, a);
+                  const to = point(idea.id, b);
+                  const near = selected?.id === idea.id || selected?.id === p;
+                  return (
+                    <line
+                      key={"pre:" + p + ":" + idea.id}
+                      className={"prereq-edge" + (near ? " near" : "")}
+                      x1={from[0]}
+                      y1={from[1]}
+                      x2={to[0]}
+                      y2={to[1]}
+                      markerEnd="url(#prereq-arrow)"
+                    >
+                      <title>Prerequisite</title>
+                    </line>
+                  );
+                }),
+              )}
               {state.data.chains.flatMap((chain) =>
                 chain.steps.slice(1).map((id, i) => {
                   const a = state.data.propositions.findIndex(
@@ -366,7 +455,7 @@ export function GraphWorkspace({
                       }
                     }}
                     onPointerDown={(e) => {
-                      if (classroom.readOnly) return;
+                      if (classroom.readOnly || layered) return;
                       e.currentTarget.setPointerCapture(e.pointerId);
                       drag.current = {
                         id: idea.id,
@@ -425,6 +514,96 @@ export function GraphWorkspace({
                 citations={selected.citations}
                 onOpen={onSource}
               />
+              <div className="idea-links">
+                <label>
+                  Depth
+                  <select
+                    aria-label="Depth"
+                    value={selected.masteryTier ?? ""}
+                    disabled={classroom.readOnly || linking}
+                    onChange={(e) =>
+                      void saveLinks(
+                        selected,
+                        selected.prerequisites ?? [],
+                        (e.target.value || null) as Idea["masteryTier"],
+                      )
+                    }
+                  >
+                    <option value="">Not set</option>
+                    <option value="primer">Primer</option>
+                    <option value="core">Core mechanics</option>
+                    <option value="mastery">Mastery & edge cases</option>
+                  </select>
+                </label>
+                <h4>Needs first</h4>
+                <ul>
+                  {(selected.prerequisites ?? []).map((p) => (
+                    <li key={p}>
+                      {state.data.propositions.find((n) => n.id === p)?.title ??
+                        "Unavailable idea"}
+                      {!classroom.readOnly && (
+                        <button
+                          className="icon-button"
+                          aria-label="Remove prerequisite"
+                          disabled={linking}
+                          onClick={() =>
+                            void saveLinks(
+                              selected,
+                              (selected.prerequisites ?? []).filter(
+                                (x) => x !== p,
+                              ),
+                            )
+                          }
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                  {!(selected.prerequisites ?? []).length && (
+                    <li className="muted">Nothing yet</li>
+                  )}
+                </ul>
+                {!classroom.readOnly && (
+                  <select
+                    aria-label="Add prerequisite"
+                    value=""
+                    disabled={linking}
+                    onChange={(e) =>
+                      e.target.value &&
+                      void saveLinks(selected, [
+                        ...(selected.prerequisites ?? []),
+                        e.target.value,
+                      ])
+                    }
+                  >
+                    <option value="">Add a prerequisite…</option>
+                    {state.data.propositions
+                      .filter(
+                        (n) =>
+                          n.id !== selected.id &&
+                          !(selected.prerequisites ?? []).includes(n.id) &&
+                          !wouldCycle(state.data.propositions, selected.id, [
+                            n.id,
+                          ]),
+                      )
+                      .map((n) => (
+                        <option key={n.id} value={n.id}>
+                          {n.title}
+                        </option>
+                      ))}
+                  </select>
+                )}
+                <h4>Unlocks</h4>
+                <ul>
+                  {dependents(state.data.propositions, selected.id).map((n) => (
+                    <li key={n.id}>{n.title}</li>
+                  ))}
+                  {!dependents(state.data.propositions, selected.id).length && (
+                    <li className="muted">Nothing yet</li>
+                  )}
+                </ul>
+              </div>
               <button
                 className="button secondary small"
                 disabled={classroom.readOnly}

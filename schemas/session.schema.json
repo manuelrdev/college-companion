@@ -79,6 +79,26 @@
           "$ref": "#/$defs/Citation"
         }
       }
+    },
+    "trajectory": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Trajectory"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "summary": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ConversationSummary"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": false,
@@ -197,6 +217,17 @@
           "items": {
             "$ref": "#/$defs/ImageAttachment"
           }
+        },
+        "context": {
+          "description": "What the segregated context window held for this reply.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContextStats"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "additionalProperties": false,
@@ -350,6 +381,57 @@
         "size"
       ]
     },
+    "ContextStats": {
+      "description": "Size of each context slot sent with one tutoring reply.",
+      "type": "object",
+      "properties": {
+        "budgetTokens": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "approxTokens": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "dagNodes": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "sourceChunks": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "recentTurns": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "summarizedTurns": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "trajectoryMilestones": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "budgetTokens",
+        "approxTokens",
+        "dagNodes",
+        "sourceChunks",
+        "recentTurns",
+        "summarizedTurns",
+        "trajectoryMilestones"
+      ]
+    },
     "Phase": {
       "type": "string",
       "enum": [
@@ -424,6 +506,100 @@
         "sourceHash",
         "excerpt",
         "label"
+      ]
+    },
+    "Trajectory": {
+      "description": "The Primer → Core Mechanics → Mastery plan for one deep session.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "milestones": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Milestone"
+          }
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "milestones",
+        "updatedAt"
+      ]
+    },
+    "Milestone": {
+      "description": "One stop on a single-session learning trajectory.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "title": {
+          "type": "string"
+        },
+        "stage": {
+          "$ref": "#/$defs/MasteryTier"
+        },
+        "focus": {
+          "type": "string",
+          "default": ""
+        },
+        "covered": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "title",
+        "stage"
+      ]
+    },
+    "MasteryTier": {
+      "description": "How deep an idea or trajectory milestone goes: a first intuition, the core\nmechanics, or mastery-level edge cases.",
+      "type": "string",
+      "enum": [
+        "primer",
+        "core",
+        "mastery"
+      ]
+    },
+    "ConversationSummary": {
+      "description": "Rolling summary of turns that have left the verbatim recent window.",
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "throughMessageId": {
+          "description": "The newest message the summary covers.",
+          "type": "string",
+          "format": "uuid"
+        },
+        "summarizedMessages": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "throughMessageId",
+        "summarizedMessages",
+        "updatedAt"
       ]
     }
   }

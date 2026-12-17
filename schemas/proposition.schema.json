@@ -47,6 +47,24 @@
       "items": {
         "$ref": "#/$defs/Citation"
       }
+    },
+    "prerequisites": {
+      "description": "Ideas that must be understood first. Edges always keep the knowledge\ngraph acyclic; they are validated against the whole class before saving.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      }
+    },
+    "masteryTier": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/MasteryTier"
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": false,
@@ -128,6 +146,15 @@
         "sourceHash",
         "excerpt",
         "label"
+      ]
+    },
+    "MasteryTier": {
+      "description": "How deep an idea or trajectory milestone goes: a first intuition, the core\nmechanics, or mastery-level edge cases.",
+      "type": "string",
+      "enum": [
+        "primer",
+        "core",
+        "mastery"
       ]
     }
   }

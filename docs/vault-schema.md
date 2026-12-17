@@ -16,10 +16,10 @@ Profile, class, and chat session records with local revision history are impleme
     │   ├── sources/
     │   ├── transcripts/
     │   └── summary.md
-    ├── sessions/<session-id>.json
+    ├── sessions/<session-id>.json     # optional trajectory, summary, per-reply context stats
     ├── sessions/attachments/<image-id>.<png|jpg|gif|webp>
     ├── memory/
-    │   ├── propositions/<proposition-id>.md
+    │   ├── propositions/<proposition-id>.json  # optional prerequisites (acyclic) and masteryTier
     │   ├── chains/<chain-id>.md
     │   └── graph-layout.json
     ├── .history/<record-id>/<revision-id>.<json-or-md>

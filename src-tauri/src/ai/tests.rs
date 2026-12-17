@@ -288,6 +288,13 @@ impl Fixture {
                                     json!({"suggestedRating":"hard","feedback":"Close, but impulse equals the change in momentum, not energy.","missingPoint":"J = Δp"}).to_string()
                                 } else if text.contains("Task: query_expand") {
                                     json!({"terms":["impulse","momentum","collision"]}).to_string()
+                                } else if text.contains("Task: session_summary") {
+                                    json!({"summary":"Earlier the learner covered kinematics and confused impulse with energy; that was corrected."}).to_string()
+                                } else if text.contains("Task: trajectory_plan") {
+                                    json!({"title":"Mechanics masterclass","milestones":[
+                                        {"title":"Motion intuition","stage":"primer","focus":"Position, velocity, acceleration"},
+                                        {"title":"Momentum and impulse","stage":"core","focus":"J = Δp"},
+                                        {"title":"Collisions edge cases","stage":"mastery","focus":"Inelastic limits"}]}).to_string()
                                 } else if text.contains("Task: chain_suggest") {
                                     json!({"chains":[]}).to_string()
                                 } else {
@@ -309,7 +316,15 @@ impl Fixture {
                                 };
                                 ("200 OK", "application/json", value.to_string())
                             } else {
-                                let text = "An actual HTTP stream from the isolated fixture. λ";
+                                let text = if body
+                                    .to_string()
+                                    .contains("Current learning phase: Plan")
+                                {
+                                    "Learning trajectory: primer, core mechanics, and mastery stages for every requested area. ".repeat(6)
+                                } else {
+                                    "An actual HTTP stream from the isolated fixture. λ".to_string()
+                                };
+                                let text = text.as_str();
                                 let event = |value: Value| format!("data: {}\n\n", value);
                                 let broken = body.to_string().contains("__broken_stream__");
                                 let response = match provider {
@@ -743,7 +758,14 @@ fn phase_guidance_encodes_the_evidence_based_learning_loop() {
             && measure.contains("hypercorrection")
     );
     let plan = super::phase_guidance(Phase::Plan);
-    assert!(plan.contains("1 day, 3 days, 7 days, and 14 days") && plan.contains("interleav"));
+    assert!(
+        plan.contains("Learning Trajectory")
+            && plan.contains("Primer")
+            && plan.contains("Core Mechanics")
+            && plan.contains("Mastery / Edge Cases")
+            && plan.contains("Never ask the learner to narrow")
+            && plan.contains("interleaved retrieval")
+    );
     let teach = super::phase_guidance(Phase::Teach);
     assert!(
         teach.contains("dual coding") && teach.contains("Mermaid") && teach.contains("why or how")
@@ -835,4 +857,181 @@ async fn image_turns_route_to_vision_with_inline_image_parts() {
         assert!(body.contains(marker), "{provider:?}: {body}");
         assert!(body.contains("My confidence: medium"));
     }
+}
+
+fn old_message(role: MessageRole, content: &str) -> ChatMessage {
+    serde_json::from_value(json!({
+        "id": Uuid::new_v4(), "role": role, "content": content, "thinkOutLoud": null,
+        "createdAt": chrono::Utc::now(), "requestId": Uuid::new_v4(), "status": "complete",
+        "attribution": null, "error": null, "errorCode": null, "operationIds": [],
+        "usage": null, "estimatedUsd": null}))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn plan_turns_save_a_trajectory_and_long_sessions_use_a_rolling_summary() {
+    let fixture = Fixture::new();
+    let support = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let service = configured(support.path(), &fixture, Provider::Openai).await;
+    let context = context(root.path());
+    let class = context.2.id;
+    let mut request = input(
+        class,
+        "Plan a deep masterclass on all of mechanics: kinematics, momentum, energy, rotation.",
+    );
+    request.phase = Some(crate::study::records::Phase::Plan);
+    let planned = send(
+        service.clone(),
+        context.clone(),
+        request,
+        channel(Arc::new(Mutex::new(vec![]))),
+    )
+    .await
+    .unwrap();
+    let reply = planned.messages.last().unwrap();
+    assert_eq!(reply.status, MessageStatus::Complete, "{:?}", reply.error);
+    let trajectory = planned.trajectory.clone().expect("trajectory saved");
+    assert_eq!(trajectory.milestones.len(), 3);
+    assert_eq!(trajectory.current().unwrap().title, "Motion intuition");
+    assert!(fixture
+        .generations()
+        .iter()
+        .any(|b| b.to_string().contains("Task: trajectory_plan")
+            && b.to_string().contains("gpt-6-luna")));
+
+    // Grow the session far past the recent window, then ask again.
+    let mut long = planned.clone();
+    let mut history = vec![];
+    for i in 0..40 {
+        history.push(old_message(
+            MessageRole::User,
+            &format!("Old question {i} {}", "q".repeat(2500)),
+        ));
+        history.push(old_message(
+            MessageRole::Assistant,
+            &format!("Old answer {i} {}", "a".repeat(2500)),
+        ));
+    }
+    history.append(&mut long.messages);
+    long.messages = history;
+    let expected = long.revision_id;
+    sessions::save(root.path(), &mut long, Some(expected)).unwrap();
+    let mut follow = input(class, "Now explain impulse in collisions.");
+    follow.session_id = Some(long.id);
+    follow.expected_revision = Some(long.revision_id);
+    let answered = send(
+        service.clone(),
+        context.clone(),
+        follow,
+        channel(Arc::new(Mutex::new(vec![]))),
+    )
+    .await
+    .unwrap();
+    let reply = answered.messages.last().unwrap();
+    assert_eq!(reply.status, MessageStatus::Complete, "{:?}", reply.error);
+    let summary = answered.summary.as_ref().expect("rolling summary saved");
+    assert!(summary.text.contains("kinematics"));
+    let stats = reply.context.as_ref().unwrap();
+    assert!(stats.summarized_turns > 0 && stats.recent_turns > 0);
+    assert!(stats.approx_tokens as usize <= context::TOKEN_BUDGET);
+    assert_eq!(stats.trajectory_milestones, 3);
+    let main = fixture
+        .generations()
+        .into_iter()
+        .rev()
+        .find(|b| b["stream"] != false)
+        .unwrap()
+        .to_string();
+    assert!(main.contains("EARLIER IN THIS SESSION"));
+    assert!(main.contains("LEARNING STATE"));
+    assert!(
+        !main.contains("Old question 0 "),
+        "the oldest turn left the recent window"
+    );
+    assert!(main.contains("Now explain impulse in collisions."));
+    // A follow-up Plan reply refreshes the trajectory but keeps each milestone's identity.
+    let ids = |t: &Option<Trajectory>| {
+        t.as_ref()
+            .unwrap()
+            .milestones
+            .iter()
+            .map(|m| m.id)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(&answered.trajectory), ids(&planned.trajectory));
+    // Marking a milestone covered is revision-checked.
+    let milestone = trajectory.milestones[0].id;
+    let marked = set_milestone(
+        root.path(),
+        class,
+        answered.id,
+        answered.revision_id,
+        milestone,
+        true,
+    )
+    .unwrap();
+    assert!(marked.trajectory.unwrap().milestones[0].covered);
+    assert_eq!(
+        set_milestone(
+            root.path(),
+            class,
+            answered.id,
+            answered.revision_id,
+            milestone,
+            false
+        )
+        .unwrap_err()
+        .code,
+        "revision_conflict"
+    );
+}
+
+#[test]
+fn older_session_and_idea_files_still_load_unchanged() {
+    let id = Uuid::new_v4();
+    let class = Uuid::new_v4();
+    // v1: before chapters, phases, confidence, images, trajectories, or summaries.
+    let v1 = json!({"schemaVersion":1,"id":id,"revisionId":Uuid::new_v4(),"parentRevisionIds":[],
+        "createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z","writerDeviceId":Uuid::new_v4(),
+        "classId":class,"title":"Old","intent":null,"messages":[
+            {"id":Uuid::new_v4(),"role":"user","content":"Hi","thinkOutLoud":null,"createdAt":"2026-01-01T00:00:00Z",
+             "requestId":Uuid::new_v4(),"status":"complete","attribution":null,"error":null,"errorCode":null,
+             "operationIds":[],"usage":null,"estimatedUsd":null}]});
+    let session: Session = serde_json::from_value(v1.clone()).unwrap();
+    session.validate().unwrap();
+    assert!(session.trajectory.is_none() && session.summary.is_none());
+    assert!(session.messages[0].context.is_none());
+    // Re-saving adds no new keys for features the session never used.
+    let saved = serde_json::to_value(&session).unwrap();
+    for key in ["trajectory", "summary", "citationMap"] {
+        assert!(saved.get(key).is_none(), "{key}");
+    }
+    assert!(saved["messages"][0].get("context").is_none());
+    // v2 with the 0.10 fields.
+    let mut v2 = v1;
+    v2["schemaVersion"] = json!(2);
+    v2["phase"] = json!("practice");
+    v2["messages"][0]["confidence"] = json!("high");
+    let session: Session = serde_json::from_value(v2).unwrap();
+    session.validate().unwrap();
+    // Unknown future fields are still refused rather than silently dropped.
+    let mut future = serde_json::to_value(&session).unwrap();
+    future["newThing"] = json!(1);
+    assert!(serde_json::from_value::<Session>(future).is_err());
+
+    let idea = json!({"schemaVersion":1,"id":Uuid::new_v4(),"revisionId":Uuid::new_v4(),"parentRevisionIds":[],
+        "writerDeviceId":Uuid::new_v4(),"createdAt":"2026-01-01T00:00:00Z","updatedAt":"2026-01-01T00:00:00Z",
+        "title":"Momentum","body":"p = mv","citations":[]});
+    let value: crate::study::records::Proposition = serde_json::from_value(idea.clone()).unwrap();
+    crate::records::RevisionRecord::validate(&value).unwrap();
+    assert!(value.prerequisites.is_empty() && value.mastery_tier.is_none());
+    assert_eq!(
+        serde_json::to_value(&value).unwrap(),
+        idea,
+        "round-trips byte-for-byte"
+    );
+    let mut own = value.clone();
+    own.prerequisites = vec![own.id];
+    assert!(crate::records::RevisionRecord::validate(&own).is_err());
 }

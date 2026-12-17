@@ -162,6 +162,8 @@ pub fn prepare_grounded(
             chapter_id: input.chapter_id,
             phase: input.phase.unwrap_or_default(),
             citation_map: Default::default(),
+            trajectory: None,
+            summary: None,
         }
     };
     if session
@@ -243,6 +245,7 @@ pub fn prepare_grounded(
             estimated_usd: None,
             confidence: input.confidence,
             attachments: attachments.clone(),
+            context: None,
         });
     }
     session.messages.push(ChatMessage {
@@ -261,6 +264,7 @@ pub fn prepare_grounded(
         estimated_usd: None,
         confidence: None,
         attachments: vec![],
+        context: None,
     });
     session.schema_version = 2;
     if let Some(phase) = input.phase {
@@ -334,11 +338,11 @@ pub fn latest_images(session: &Session) -> &[ImageAttachment] {
         .map_or(&[], |m| m.attachments.as_slice())
 }
 /// Model context; only the latest learner turn's images are sent, to bound cost.
-pub fn context_with_images(
+pub fn attach_images(
     root: &Path,
     session: &Session,
-) -> Result<Vec<super::provider::WireMessage>> {
-    let mut messages = context(session);
+    messages: &mut [super::provider::WireMessage],
+) -> Result<()> {
     let images = latest_images(session);
     if !images.is_empty() {
         let parts = images
@@ -349,38 +353,60 @@ pub fn context_with_images(
             last.images = parts;
         }
     }
-    Ok(messages)
+    Ok(())
 }
-pub fn context(session: &Session) -> Vec<super::provider::WireMessage> {
-    let mut result = vec![];
+/// Most verbatim messages in the recent-conversation slot.
+pub const RECENT_MAX_MESSAGES: usize = 40;
+/// The verbatim tail of the conversation that fits `max_chars`.
+pub struct Recent {
+    pub messages: Vec<super::provider::WireMessage>,
+    /// Index in `session.messages` of the oldest message included; everything
+    /// before it belongs to the summary slot.
+    pub start: usize,
+    pub chars: usize,
+}
+fn sendable(message: &ChatMessage) -> bool {
+    message.status != MessageStatus::Pending && !message.content.is_empty()
+}
+pub fn recent(session: &Session, max_chars: usize) -> Recent {
+    let mut included: Vec<(usize, super::provider::WireMessage)> = vec![];
     let mut length = 0;
-    for message in session.messages.iter().rev() {
-        if message.status == MessageStatus::Pending || message.content.is_empty() {
+    for (index, message) in session.messages.iter().enumerate().rev() {
+        if !sendable(message) {
             continue;
         }
         let text = match message.role {
             MessageRole::User => learner_text(message),
             MessageRole::Assistant => message.content.clone(),
         };
-        if result.len() >= 40 || length + text.len() > 70_000 {
+        // The latest learner turn is always sent, even when it alone is long.
+        if !included.is_empty()
+            && (included.len() >= RECENT_MAX_MESSAGES || length + text.len() > max_chars)
+        {
             break;
         }
         length += text.len();
-        result.push(super::provider::WireMessage {
-            role: match message.role {
-                MessageRole::User => "user",
-                MessageRole::Assistant => "assistant",
+        included.push((
+            index,
+            super::provider::WireMessage {
+                role: match message.role {
+                    MessageRole::User => "user",
+                    MessageRole::Assistant => "assistant",
+                },
+                text,
+                images: vec![],
             },
-            text,
-            images: vec![],
-        });
+        ));
     }
-    result.reverse();
-    while result.first().is_some_and(|m| m.role == "assistant") {
-        result.remove(0);
+    included.reverse();
+    // Provider conversations start with the learner.
+    while included.first().is_some_and(|(_, m)| m.role == "assistant") {
+        length -= included[0].1.text.len();
+        included.remove(0);
     }
+    let start = included.first().map_or(session.messages.len(), |(i, _)| *i);
     let mut merged: Vec<super::provider::WireMessage> = vec![];
-    for message in result {
+    for (_, message) in included {
         if let Some(last) = merged.last_mut() {
             if last.role == message.role {
                 last.text.push_str("\n\n");
@@ -390,9 +416,47 @@ pub fn context(session: &Session) -> Vec<super::provider::WireMessage> {
         }
         merged.push(message);
     }
-    merged
+    Recent {
+        messages: merged,
+        start,
+        chars: length,
+    }
 }
-
+/// Older complete turns not yet folded into the rolling summary.
+pub fn unsummarized(session: &Session, start: usize) -> Vec<&ChatMessage> {
+    let older = &session.messages[..start.min(session.messages.len())];
+    let covered = session
+        .summary
+        .as_ref()
+        .and_then(|s| older.iter().position(|m| m.id == s.through_message_id))
+        .map_or(0, |i| i + 1);
+    older[covered..]
+        .iter()
+        .filter(|m| m.status == MessageStatus::Complete && !m.content.is_empty())
+        .collect()
+}
+/// Text sent to the Cheap summarizer for the older turns, oldest first.
+pub fn summary_transcript(messages: &[&ChatMessage], max_chars: usize) -> String {
+    let mut parts: Vec<String> = messages
+        .iter()
+        .map(|m| {
+            let who = match m.role {
+                MessageRole::User => "Learner",
+                MessageRole::Assistant => "Tutor",
+            };
+            let text = match m.role {
+                MessageRole::User => learner_text(m),
+                MessageRole::Assistant => m.content.clone(),
+            };
+            format!("{who}: {}", text.chars().take(3000).collect::<String>())
+        })
+        .collect();
+    // Keep the newest turns when the batch is too long.
+    while parts.iter().map(String::len).sum::<usize>() > max_chars && parts.len() > 1 {
+        parts.remove(0);
+    }
+    parts.join("\n\n")
+}
 #[cfg(test)]
 mod tests {
     use super::*;

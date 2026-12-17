@@ -336,6 +336,8 @@ pub fn save_idea(context: &Context, root: &Path, input: IdeaInput) -> Result<Stu
                 title: input.title.clone(),
                 body: input.body.clone(),
                 citations: vec![],
+                prerequisites: vec![],
+                mastery_tier: None,
             },
             None,
         )
@@ -349,6 +351,34 @@ pub fn save_idea(context: &Context, root: &Path, input: IdeaInput) -> Result<Stu
         &format!("memory/propositions/{}.json", value.id),
         &value,
         expected,
+    )?;
+    status(root)
+}
+/// Replaces one idea's prerequisites and tier after checking the whole class
+/// graph stays acyclic. Other fields and the revision history are preserved.
+pub fn save_links(context: &Context, root: &Path, input: IdeaLinksInput) -> Result<StudyStatus> {
+    library::ensure_writable_class(root)?;
+    let current = status(root)?;
+    super::dag::check_prerequisites(&current.propositions, input.id, &input.prerequisites)?;
+    let mut record = current
+        .propositions
+        .into_iter()
+        .find(|p| p.id == input.id)
+        .ok_or_else(|| AppError::new("unknown_idea", "This idea is unavailable."))?;
+    if record.revision_id != input.expected_revision {
+        return Err(AppError::new(
+            "revision_conflict",
+            "This idea changed on another device. Reload the graph and try again.",
+        ));
+    }
+    record.prerequisites = input.prerequisites;
+    record.mastery_tier = input.mastery_tier;
+    let expected = record.next(context.device);
+    write_revision(
+        root,
+        &format!("memory/propositions/{}.json", record.id),
+        &record,
+        Some(expected),
     )?;
     status(root)
 }

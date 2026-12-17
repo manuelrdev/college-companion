@@ -495,6 +495,21 @@ pub async fn proposition_save(
     changed(&app, class_id);
     Ok(value)
 }
+/// Saves one idea's prerequisite edges after an acyclicity check.
+#[tauri::command]
+pub async fn proposition_links_save(
+    class_id: Uuid,
+    input: study::records::IdeaLinksInput,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<study::records::StudyStatus> {
+    let value = with_service(&state, move |s| {
+        study::memory::save_links(&s.local_context()?, &s.class_path(class_id)?, input)
+    })
+    .await?;
+    changed(&app, class_id);
+    Ok(value)
+}
 /// Persists one FSRS review card computed by the frontend. Returns all cards.
 #[tauri::command]
 pub async fn review_save(
@@ -669,6 +684,30 @@ pub async fn session_set_study(
             expected_revision,
             chapter_id,
             phase,
+        )
+    })
+    .await
+}
+/// Marks one learning-trajectory milestone covered or upcoming.
+#[tauri::command]
+pub async fn session_milestone_set(
+    class_id: Uuid,
+    session_id: Uuid,
+    expected_revision: Uuid,
+    milestone_id: Uuid,
+    covered: bool,
+    state: State<'_, AppState>,
+    ai_state: State<'_, AiState>,
+) -> Result<ai::Session> {
+    crate::vault_maintenance(&state, &ai_state, move |s| {
+        let root = s.class_path(class_id)?;
+        ai::set_milestone(
+            &root,
+            class_id,
+            session_id,
+            expected_revision,
+            milestone_id,
+            covered,
         )
     })
     .await

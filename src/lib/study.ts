@@ -165,6 +165,35 @@ export const studyApi = {
       citations: Citation[];
     },
   ) => studySchema.parse(await invoke("proposition_save", { classId, input })),
+  /** Replaces an idea's prerequisites; Rust rejects edges that form a cycle. */
+  links: async (
+    classId: string,
+    input: {
+      id: string;
+      expectedRevision: string;
+      prerequisites: string[];
+      masteryTier: "primer" | "core" | "mastery" | null;
+    },
+  ) =>
+    studySchema.parse(
+      await invoke("proposition_links_save", { classId, input }),
+    ),
+  setMilestone: async (
+    classId: string,
+    sessionId: string,
+    expectedRevision: string,
+    milestoneId: string,
+    covered: boolean,
+  ) =>
+    sessionSchema.parse(
+      await invoke("session_milestone_set", {
+        classId,
+        sessionId,
+        expectedRevision,
+        milestoneId,
+        covered,
+      }),
+    ),
   chain: async (
     classId: string,
     input: {

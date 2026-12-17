@@ -1,7 +1,8 @@
-College Companion 0.10.1: updates without GitHub CLI
+College Companion 0.11.0: deep single-session masterclasses
 
-• Check update no longer needs GitHub CLI or a GitHub account. The repository is public, so the app reads the latest release directly over HTTPS.
-• Every update is still verified against the signature key built into the app before anything is installed, and requests only go to GitHub.
-• If GitHub temporarily limits update checks from your network, the app says so clearly and your current version stays unchanged.
+• Learning trajectory: ask for a broad topic in Plan and the tutor builds a Primer → Core mechanics → Mastery & edge cases trajectory covering everything you asked for, instead of asking you to narrow it down. It's saved with the session; tick milestones as you master them.
+• Modify / Extend trajectory: add missing areas or go deeper in the same session. Covered milestones keep their progress.
+• Prerequisite graph: ideas can now list what they need first and their depth. The Knowledge graph draws prerequisite arrows, shows what each idea needs and unlocks, and has a Layered view. Loops are refused, so the graph always stays a clean hierarchy.
+• Sharper long sessions: each reply sees a fixed, bounded context: your learning state and weak spots, the related ideas with their prerequisites, source excerpts, a summary of older turns, and the recent conversation. A small line under each reply shows what it used. Sessions can now hold up to 600 messages.
 
-If you're on 0.10.0 or older and Check update asks for GitHub CLI, download and run the latest installer once from the GitHub release page. Your library, settings, and sign-ins are kept, and future updates work from Settings.
+Trajectories and summaries use your saved Cheap model, under the existing plan-only rules, recorded in local usage history, with no fallback to another model. If they're unavailable, chat works exactly as before. Existing libraries open unchanged.

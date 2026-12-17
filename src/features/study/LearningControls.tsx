@@ -71,6 +71,12 @@ export function StudyChips({
             true,
           ],
           [
+            "Modify / extend trajectory",
+            "Modify and extend my learning trajectory here, in this same session: keep the milestones I've covered, add these missing areas: … and go deeper on: … Then show the full updated trajectory. If there is no trajectory yet, build one from a primer through core mechanics to mastery and edge cases, covering everything I want to learn.",
+            "plan",
+            false,
+          ],
+          [
             "Build a chapter study sheet",
             "Build a concise study sheet from the available chapter material, with key ideas, equations, examples, and a short practice section. Cite the sources and state any gaps.",
             "plan",

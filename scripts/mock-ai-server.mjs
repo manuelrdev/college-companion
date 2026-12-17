@@ -96,7 +96,10 @@ const server = http.createServer(async (req, res) => {
         ? body.system
         : body.systemInstruction?.parts?.[0]?.text;
   const coding = String(system).includes("role for this turn is coding");
-  const text = coding
+  const planning = String(system).includes("Current learning phase: Plan");
+  const text = planning
+    ? "## Your mechanics masterclass trajectory\n\nWe will cover everything you asked for in this one session.\n\n| Stage | Milestone | Activity |\n| --- | --- | --- |\n| Primer | Motion intuition | Sketch position–time graphs from memory |\n| Primer | Forces and mass | Explain inertia in your own words |\n| Core mechanics | Momentum and impulse | Derive $J = \\Delta p$ and solve two problems |\n| Core mechanics | Energy and work | Compare energy and momentum conservation |\n| Mastery & edge cases | Collisions | Elastic vs inelastic, with a confident-error check |\n| Mastery & edge cases | Rotational momentum | Transfer problem mixing all earlier ideas |\n\nWe revisit earlier milestones with short mixed retrieval as we go.\n\n*This is an isolated test response.*"
+    : coding
     ? "## Let’s trace it together\n\nHere is a small recursive example:\n\n```python\ndef factorial(n):\n    if n <= 1:\n        return 1\n    return n * factorial(n - 1)\n```\n\nThe **base case** stops the recursion. Each call reduces the problem by one.\n\nFor `factorial(3)`, the calls unwind as `3 × 2 × 1 = 6`.\n\nWhat would happen if the base case were missing?\n\n*This is an isolated test response.*"
     : "## Momentum connects mass and motion\n\nMomentum is the product of mass and velocity: **p = m × v**.\n\nA 2 kg object moving at 3 m/s has momentum of **6 kg·m/s**. The direction matters because velocity is a vector.\n\n| Quantity | Value |\n| --- | --- |\n| Mass | 2 kg |\n| Velocity | 3 m/s |\n| Momentum | 6 kg·m/s |\n\nIf the velocity doubles while mass stays the same, what happens to momentum?\n\n*This is an isolated test response.*";
   res.writeHead(200, {
@@ -167,6 +170,23 @@ server.listen(0, "127.0.0.1", () =>
 
 // Synthetic structured answers for the Cheap-tier study assistant tasks.
 function structuredFixture(context) {
+  if (context.includes("Task: trajectory_plan"))
+    return {
+      title: "Mechanics masterclass",
+      milestones: [
+        { title: "Motion intuition", stage: "primer", focus: "Position, velocity, and acceleration graphs" },
+        { title: "Forces and mass", stage: "primer", focus: "Inertia and Newton's laws" },
+        { title: "Momentum and impulse", stage: "core", focus: "Derive J = Δp" },
+        { title: "Energy and work", stage: "core", focus: "Compare conservation laws" },
+        { title: "Collisions", stage: "mastery", focus: "Elastic vs inelastic" },
+        { title: "Rotational momentum", stage: "mastery", focus: "Transfer across all ideas" },
+      ],
+    };
+  if (context.includes("Task: session_summary"))
+    return {
+      summary:
+        "Earlier: the learner covered kinematics and Newton's laws, confused impulse with energy (corrected), and asked to go deeper on collisions.",
+    };
   if (context.includes("Task: recall_check"))
     return {
       suggestedRating: "hard",

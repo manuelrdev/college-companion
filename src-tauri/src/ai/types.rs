@@ -311,6 +311,71 @@ pub struct ChatMessage {
     /// Images attached to a learner turn; stored under `sessions/attachments/`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attachments: Vec<ImageAttachment>,
+    /// What the segregated context window held for this reply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<ContextStats>,
+}
+/// Size of each context slot sent with one tutoring reply.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ContextStats {
+    pub budget_tokens: u32,
+    pub approx_tokens: u32,
+    pub dag_nodes: u32,
+    pub source_chunks: u32,
+    pub recent_turns: u32,
+    pub summarized_turns: u32,
+    pub trajectory_milestones: u32,
+}
+/// One stop on a single-session learning trajectory.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Milestone {
+    pub id: Uuid,
+    pub title: String,
+    pub stage: crate::study::records::MasteryTier,
+    #[serde(default)]
+    pub focus: String,
+    #[serde(default)]
+    pub covered: bool,
+}
+/// The Primer → Core Mechanics → Mastery plan for one deep session.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Trajectory {
+    pub title: String,
+    pub milestones: Vec<Milestone>,
+    pub updated_at: DateTime<Utc>,
+}
+impl Trajectory {
+    pub const MAX_MILESTONES: usize = 40;
+    /// The first milestone not yet covered.
+    pub fn current(&self) -> Option<&Milestone> {
+        self.milestones.iter().find(|m| !m.covered)
+    }
+    fn valid(&self) -> bool {
+        let mut ids = std::collections::HashSet::new();
+        !self.title.trim().is_empty()
+            && self.title.len() <= 200
+            && !self.milestones.is_empty()
+            && self.milestones.len() <= Self::MAX_MILESTONES
+            && self.milestones.iter().all(|m| {
+                ids.insert(m.id)
+                    && !m.title.trim().is_empty()
+                    && m.title.len() <= 200
+                    && m.focus.len() <= 600
+            })
+    }
+}
+/// Rolling summary of turns that have left the verbatim recent window.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationSummary {
+    pub text: String,
+    /// The newest message the summary covers.
+    pub through_message_id: Uuid,
+    pub summarized_messages: u32,
+    pub updated_at: DateTime<Utc>,
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -319,6 +384,9 @@ pub struct ImageAttachment {
     pub mime_type: String,
     pub size: u64,
 }
+/// Long single-session masterclasses keep more turns; the context window
+/// sends only a bounded slice of them.
+pub const MAX_SESSION_MESSAGES: usize = 600;
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Session {
@@ -340,6 +408,10 @@ pub struct Session {
     pub phase: crate::study::records::Phase,
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub citation_map: std::collections::BTreeMap<Uuid, Vec<crate::study::records::Citation>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trajectory: Option<Trajectory>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<ConversationSummary>,
 }
 impl Session {
     pub fn validate(&self) -> Result<()> {
@@ -360,8 +432,16 @@ impl Session {
                 citation.validate()?;
             }
         }
+        if self.trajectory.as_ref().is_some_and(|t| !t.valid())
+            || self.summary.as_ref().is_some_and(|s| s.text.len() > 16_000)
+        {
+            return Err(AppError::new(
+                "session_limit",
+                "This session's learning trajectory or summary is invalid. Your conversation is preserved.",
+            ));
+        }
         let mut ids = std::collections::HashSet::new();
-        if self.messages.len() > 200
+        if self.messages.len() > MAX_SESSION_MESSAGES
             || self.title.len() > 500
             || serde_json::to_vec(self)?.len() > 1_800_000
             || self.messages.iter().any(|m| {

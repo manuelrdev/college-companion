@@ -31,6 +31,8 @@ pub enum Task {
     ConceptExtract,
     ChainSuggest,
     QueryExpand,
+    TrajectoryPlan,
+    SessionSummary,
 }
 impl Task {
     pub fn name(self) -> &'static str {
@@ -39,6 +41,8 @@ impl Task {
             Self::ConceptExtract => "concept_extract",
             Self::ChainSuggest => "chain_suggest",
             Self::QueryExpand => "query_expand",
+            Self::TrajectoryPlan => "trajectory_plan",
+            Self::SessionSummary => "session_summary",
         }
     }
     fn instructions(self) -> &'static str {
@@ -46,6 +50,8 @@ impl Task {
             Self::RecallCheck => "Grade a learner's free-recall attempt against the saved idea. Return exactly JSON {\"suggestedRating\":\"again\"|\"hard\"|\"good\"|\"easy\",\"feedback\":\"...\",\"missingPoint\":\"...\"}. again = wrong or essentially missing; hard = partly right with an important gap; good = correct with minor omissions; easy = complete and precise. Feedback is one or two encouraging, specific sentences addressed to the learner. missingPoint names the single most important missing or wrong point, or is empty when nothing is missing. If the learner was confident but wrong, say so kindly. Judge only against the idea and its sources.",
             Self::ConceptExtract => "From the tutor's answer, extract 2 to 4 atomic, self-contained propositions worth remembering. Return exactly JSON {\"concepts\":[{\"title\":\"...\",\"body\":\"...\",\"citationLabels\":[\"S1\"]}],\"links\":[{\"title\":\"...\",\"explanation\":\"...\",\"steps\":[\"new:0\",\"existing:<id>\"]}]}. Each body is one or two sentences stating the idea and why it holds. Use only source labels supplied. Links are optional prerequisite or causal chains of 2 to 6 steps; each step is \"new:<index of a concept>\" or \"existing:<id of a supplied existing idea>\". Do not duplicate an existing idea. Return an empty concepts list when the answer has nothing worth keeping.",
             Self::ChainSuggest => "Propose up to 5 reasoning chains that connect the supplied ideas by prerequisite or cause-and-effect. Return exactly JSON {\"chains\":[{\"title\":\"...\",\"explanation\":\"...\",\"steps\":[\"<id>\",\"<id>\"]}]}. Each chain has 2 to 8 distinct steps in order, using only supplied idea ids. The explanation says in one or two sentences why each step leads to the next. Skip chains that are already listed as existing. Return an empty list when no real connection exists.",
+            Self::TrajectoryPlan => "Turn the tutor's plan into a structured learning trajectory for one continuous session. Return exactly JSON {\"title\":\"...\",\"milestones\":[{\"title\":\"...\",\"stage\":\"primer\"|\"core\"|\"mastery\",\"focus\":\"...\"}]}. Keep every area the learner asked for and every milestone the tutor planned, in teaching order: primer milestones build intuition, core milestones cover the mechanics, mastery milestones cover edge cases, synthesis, and hard transfer. 3 to 24 milestones; each title is short and each focus is one sentence. When previous milestones are supplied, keep their titles where they still apply so progress is preserved, and add or deepen milestones as the plan asks.",
+            Self::SessionSummary => "Compress earlier tutoring turns into a running summary the tutor can rely on later in the same session. Return exactly JSON {\"summary\":\"...\"}. Merge the previous summary with the new turns. Keep: topics covered and how far each went, definitions and worked results the learner now has, the learner's misconceptions and confident errors and whether they were fixed, open questions, and promises the tutor made. Plain sentences or short bullet lines, at most 700 words. Do not invent content.",
             Self::QueryExpand => "Expand the learner's search question into 5 to 8 short domain keywords or synonyms that would appear in course notes. Return exactly JSON {\"terms\":[\"...\"]}. Single words or two-word phrases only; no punctuation, no explanation.",
         }
     }
@@ -69,6 +75,14 @@ impl Task {
                     "title":text(120),"explanation":text(600),"steps":{"type":"array","maxItems":8,"items":text(40)}},
                     "required":["title","explanation","steps"],"additionalProperties":false}}},
                 "required":["chains"],"additionalProperties":false}),
+            Self::TrajectoryPlan => json!({"type":"object","properties":{
+                "title":text(160),
+                "milestones":{"type":"array","maxItems":24,"items":{"type":"object","properties":{
+                    "title":text(160),"stage":{"type":"string","enum":["primer","core","mastery"]},"focus":text(400)},
+                    "required":["title","stage","focus"],"additionalProperties":false}}},
+                "required":["title","milestones"],"additionalProperties":false}),
+            Self::SessionSummary => json!({"type":"object","properties":{"summary":text(6000)},
+                "required":["summary"],"additionalProperties":false}),
             Self::QueryExpand => json!({"type":"object","properties":{
                 "terms":{"type":"array","maxItems":8,"items":text(40)}},
                 "required":["terms"],"additionalProperties":false}),
@@ -522,6 +536,93 @@ pub async fn expand_query(service: &SharedAi, class: Option<Uuid>, question: &st
     }
 }
 
+fn normalized(title: &str) -> String {
+    title
+        .chars()
+        .filter(|c| c.is_alphanumeric() || c.is_whitespace())
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+}
+pub fn trajectory_input(request: &str, plan: &str, previous: Option<&Trajectory>) -> Value {
+    json!({
+        "learnerRequest": clip(request, 4000),
+        "tutorPlan": clip(plan, 16000),
+        "previousMilestones": previous.map(|t| t.milestones.iter().map(|m| json!({
+            "title": m.title, "stage": m.stage, "covered": m.covered})).collect::<Vec<_>>()).unwrap_or_default(),
+    })
+}
+/// Validates a proposed trajectory. Milestones that keep a previous title keep
+/// its identity and covered state, so extending a plan never loses progress.
+pub fn trajectory_result(value: Value, previous: Option<&Trajectory>) -> Result<Trajectory> {
+    use crate::study::records::MasteryTier;
+    #[derive(Deserialize)]
+    struct Proposed {
+        title: String,
+        stage: MasteryTier,
+        focus: String,
+    }
+    #[derive(Deserialize)]
+    struct Plan {
+        title: String,
+        milestones: Vec<Proposed>,
+    }
+    let plan: Plan = serde_json::from_value(value)
+        .map_err(|_| assist_error("The trajectory result was invalid."))?;
+    let mut seen = HashSet::new();
+    let milestones: Vec<Milestone> = plan
+        .milestones
+        .into_iter()
+        .filter(|m| !m.title.trim().is_empty() && seen.insert(normalized(&m.title)))
+        .take(24)
+        .map(|m| {
+            let key = normalized(&m.title);
+            let old =
+                previous.and_then(|t| t.milestones.iter().find(|o| normalized(&o.title) == key));
+            Milestone {
+                id: old.map_or_else(Uuid::new_v4, |o| o.id),
+                title: clip(&m.title, 160),
+                stage: m.stage,
+                focus: clip(&m.focus, 400),
+                covered: old.is_some_and(|o| o.covered),
+            }
+        })
+        .collect();
+    if milestones.len() < 2 || plan.title.trim().is_empty() {
+        return Err(assist_error("The trajectory result was incomplete."));
+    }
+    // Covered milestones the new plan dropped stay visible as finished work.
+    let mut kept: Vec<Milestone> = previous
+        .map(|t| {
+            t.milestones
+                .iter()
+                .filter(|o| o.covered && !milestones.iter().any(|m| m.id == o.id))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    kept.extend(milestones);
+    kept.truncate(Trajectory::MAX_MILESTONES);
+    Ok(Trajectory {
+        title: clip(&plan.title, 160),
+        milestones: kept,
+        updated_at: chrono::Utc::now(),
+    })
+}
+pub fn summary_result(value: Value) -> Result<String> {
+    let text = value
+        .get("summary")
+        .and_then(Value::as_str)
+        .map(|s| clip(s, 12_000))
+        .unwrap_or_default();
+    if text.is_empty() {
+        return Err(assist_error("The summary result was empty."));
+    }
+    Ok(text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -614,12 +715,45 @@ mod tests {
         assert!(expansion_result(json!({"nope":1})).is_empty());
     }
     #[test]
+    fn extended_trajectories_keep_progress_and_identity() {
+        let first = trajectory_result(
+            json!({"title":"Thermodynamics","milestones":[
+                {"title":"Temperature & heat","stage":"primer","focus":"Intuition"},
+                {"title":"First law","stage":"core","focus":"Energy balance"},
+                {"title":"first law!","stage":"core","focus":"Duplicate"},
+                {"title":"Entropy","stage":"mastery","focus":"Edge cases"}]}),
+            None,
+        )
+        .unwrap();
+        assert_eq!(first.milestones.len(), 3);
+        let mut progressed = first.clone();
+        progressed.milestones[0].covered = true;
+        let extended = trajectory_result(
+            json!({"title":"Thermodynamics, extended","milestones":[
+                {"title":"First Law","stage":"core","focus":"Energy balance, deeper"},
+                {"title":"Heat engines","stage":"core","focus":"Carnot"},
+                {"title":"Entropy","stage":"mastery","focus":"Edge cases"}]}),
+            Some(&progressed),
+        )
+        .unwrap();
+        // The covered primer was dropped by the new plan but stays as done work.
+        assert_eq!(extended.milestones[0].id, first.milestones[0].id);
+        assert!(extended.milestones[0].covered);
+        assert_eq!(extended.milestones[1].id, first.milestones[1].id);
+        assert_eq!(extended.milestones.len(), 4);
+        assert_eq!(extended.current().unwrap().title, "First Law");
+        assert!(trajectory_result(json!({"title":"x","milestones":[]}), None).is_err());
+        assert!(summary_result(json!({"summary":"  "})).is_err());
+    }
+    #[test]
     fn every_task_schema_is_strict() {
         for task in [
             Task::RecallCheck,
             Task::ConceptExtract,
             Task::ChainSuggest,
             Task::QueryExpand,
+            Task::TrajectoryPlan,
+            Task::SessionSummary,
         ] {
             let schema = task.schema();
             assert_eq!(schema["additionalProperties"], false, "{}", task.name());
