@@ -262,15 +262,13 @@ it("changing the button fill keeps the sidebar and canvas in their separate colo
       }),
     ),
   );
-  expect(document.documentElement.style.getPropertyValue("--bg-canvas")).toBe(
-    "#ffffff",
-  );
-  expect(document.documentElement.style.getPropertyValue("--bg-sidebar")).toBe(
-    "#cc0c2f",
-  );
-  expect(document.documentElement.style.getPropertyValue("--action-bg")).toBe(
-    "#ffcc26",
-  );
+  // The preview repaints asynchronously; slow CI runners need to wait for it.
+  await waitFor(() => {
+    const style = document.documentElement.style;
+    expect(style.getPropertyValue("--action-bg")).toBe("#ffcc26");
+    expect(style.getPropertyValue("--bg-canvas")).toBe("#ffffff");
+    expect(style.getPropertyValue("--bg-sidebar")).toBe("#cc0c2f");
+  });
 });
 it("a slow old custom preview cannot repaint an applied school theme", async () => {
   let finish!: (value: { dark: typeof dark; light: typeof light }) => void;
