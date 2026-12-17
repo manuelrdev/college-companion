@@ -1,3 +1,4 @@
+import { PluginsProvider } from "./features/plugins/PluginsContext";
 import { StrictMode, Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./app/App";
@@ -35,7 +36,9 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ErrorBoundary>
       <ThemeProvider>
-        <App />
+        <PluginsProvider>
+          <App />
+        </PluginsProvider>
       </ThemeProvider>
     </ErrorBoundary>
   </StrictMode>,

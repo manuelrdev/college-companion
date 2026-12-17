@@ -7,6 +7,8 @@ mod feature_commands;
 mod feature_tests;
 mod index;
 pub mod library;
+mod plugin_commands;
+pub mod plugins;
 pub mod portability;
 pub mod records;
 mod storage;
@@ -651,6 +653,13 @@ pub fn run() {
             feature_commands::source_open,
             feature_commands::session_set_study,
             feature_commands::session_milestone_set,
+            plugin_commands::plugins_status,
+            plugin_commands::plugins_save,
+            plugin_commands::code_runs_set,
+            plugin_commands::code_run,
+            plugin_commands::session_notes_load,
+            plugin_commands::session_notes_save,
+            plugin_commands::flashcards_generate,
             feature_commands::session_start_from_chapter,
             get_bootstrap,
             choose_storage_root,

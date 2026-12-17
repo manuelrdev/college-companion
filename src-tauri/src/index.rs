@@ -120,7 +120,14 @@ fn sources(root: &Path, folder: &str, result: &mut Vec<(String, String, String)>
                                 .and_then(|v| v.as_str())
                                 .unwrap_or(&name)
                                 .to_string();
-                            if folder.starts_with("sessions") {
+                            if folder == "sessions/notes" {
+                                title = "Session notes".to_string();
+                                value
+                                    .get("markdown")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or_default()
+                                    .to_string()
+                            } else if folder.starts_with("sessions") {
                                 title = value
                                     .get("title")
                                     .and_then(|v| v.as_str())
@@ -320,6 +327,7 @@ pub fn search(
             };
             let session_id = relative
                 .strip_prefix("sessions/")
+                .map(|s| s.strip_prefix("notes/").unwrap_or(s))
                 .and_then(|s| s.strip_suffix(".json"))
                 .and_then(|s| uuid::Uuid::parse_str(s).ok());
             Ok(SearchHit {

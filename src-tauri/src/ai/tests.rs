@@ -749,6 +749,14 @@ async fn cancellation_and_setup_gate_prevent_extra_requests() {
 }
 
 #[test]
+fn every_prompt_requires_latex_math() {
+    use crate::study::records::Phase;
+    for phase in [Phase::Measure, Phase::Plan, Phase::Teach, Phase::Practice] {
+        assert!(super::phase_guidance(phase).contains("LaTeX"));
+    }
+}
+
+#[test]
 fn phase_guidance_encodes_the_evidence_based_learning_loop() {
     use crate::study::records::Phase;
     let measure = super::phase_guidance(Phase::Measure);

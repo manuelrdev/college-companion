@@ -28,7 +28,7 @@
     <line x1="145" y1="248" x2="145" y2="208" marker-end="url(#h)"/>
   </g>
   <rect x="40" y="384" width="470" height="136" rx="12" fill="#181c25"/>
-  <text x="60" y="414" fill="#e8e6f0" font-size="15" font-weight="600">Review queue (FSRS-5)</text>
+  <text x="60" y="414" fill="#e8e6f0" font-size="15" font-weight="600">Review queue (FSRS-6)</text>
   <text x="60" y="440" fill="#d7d9e3" font-size="13">Each saved idea is a card with stability and difficulty.</text>
   <text x="60" y="462" fill="#d7d9e3" font-size="13">Confident errors first (hypercorrection), chapters interleaved.</text>
   <text x="60" y="484" fill="#d7d9e3" font-size="13">Again / Hard / Good / Easy reschedules at 90% retention.</text>

@@ -1,3 +1,6 @@
+import { usePlugins } from "../plugins/PluginsContext";
+import { FlashcardGenerator } from "../plugins/FlashcardGenerator";
+import { RichText } from "../chat/RichText";
 import { useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -75,6 +78,7 @@ export function ReviewWorkspace({
   onFixInChat?: (fix: FixInChat) => void;
 }) {
   const state = useStudy(classroom.id);
+  const flashcards = usePlugins().status.plugins.flashcards;
   const [now] = useState(() => new Date());
   const [index, setIndex] = useState(0);
   const [confidence, setConfidence] = useState<Confidence | null>(null);
@@ -201,6 +205,14 @@ export function ReviewWorkspace({
           </button>
         </div>
       )}
+      {flashcards && !classroom.readOnly && !state.loading && (
+        <FlashcardGenerator
+          classId={classroom.id}
+          study={state.data}
+          aiReady={aiReady}
+          onSaved={state.setData}
+        />
+      )}
       {state.loading ? (
         <p className="muted">Loading your review queue…</p>
       ) : !state.data.propositions.length ? (
@@ -228,7 +240,9 @@ export function ReviewWorkspace({
             <span>{chapter?.title ?? "Class-wide"}</span>
             <span>{current.reps ? `Review ${current.reps + 1}` : "New"}</span>
           </div>
-          <h3>{idea.title}</h3>
+          <h3>
+            <RichText text={idea.title} className="inline" />
+          </h3>
           <p className="muted">
             Recall what this idea says and why it is true before revealing it.
           </p>
@@ -254,11 +268,15 @@ export function ReviewWorkspace({
           />
           {check && (
             <div className="review-check" role="status">
-              <p>
-                <Sparkles size={13} /> {check.feedback}
-              </p>
+              <div className="review-check-feedback">
+                <Sparkles size={13} />
+                <RichText text={check.feedback} className="inline" />
+              </div>
               {check.missingPoint && (
-                <p className="muted">Missing: {check.missingPoint}</p>
+                <div className="muted review-check-feedback">
+                  Missing:{" "}
+                  <RichText text={check.missingPoint} className="inline" />
+                </div>
               )}
               <small>
                 Suggested rating:{" "}
@@ -302,7 +320,9 @@ export function ReviewWorkspace({
             </button>
           ) : (
             <>
-              <blockquote className="review-answer">{idea.body}</blockquote>
+              <blockquote className="review-answer">
+                <RichText text={idea.body} />
+              </blockquote>
               <div
                 className="review-ratings"
                 role="group"

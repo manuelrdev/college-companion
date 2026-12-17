@@ -1,8 +1,13 @@
-College Companion 0.11.0: deep single-session masterclasses
+College Companion 0.12.0: Core plugins, LaTeX everywhere, and a frameless Windows title bar
 
-• Learning trajectory: ask for a broad topic in Plan and the tutor builds a Primer → Core mechanics → Mastery & edge cases trajectory covering everything you asked for, instead of asking you to narrow it down. It's saved with the session; tick milestones as you master them.
-• Modify / Extend trajectory: add missing areas or go deeper in the same session. Covered milestones keep their progress.
-• Prerequisite graph: ideas can now list what they need first and their depth. The Knowledge graph draws prerequisite arrows, shows what each idea needs and unlocks, and has a Layered view. Loops are refused, so the graph always stays a clean hierarchy.
-• Sharper long sessions: each reply sees a fixed, bounded context: your learning state and weak spots, the related ideas with their prerequisites, source excerpts, a summary of older turns, and the recent conversation. A small line under each reply shows what it used. Sessions can now hold up to 600 messages.
+• LaTeX math: the tutor now writes every equation in LaTeX, and the app renders it with KaTeX in chat, notes, and on Review queue cards (\( \) and \[ \] are converted automatically).
+• Windows title bar: the window is now frameless and seamless at the top, with its own minimize, maximize/restore, and close buttons. Drag the header to move the window; double-click it to maximize. macOS keeps its native traffic lights.
+• Core plugins (Settings → Core plugins). All start off; switch on the ones you want:
+  – Coding questions: a Coding practice question chip, and optional Run locally buttons for JavaScript, Python, and Rust using tools already on your computer. Local runs are not sandboxed, so they need a per-computer permission plus a confirmation of the exact code each time, and stop after 10 seconds.
+  – Drawing Pad: pen, highlighter, eraser, undo, and clear; draw over a question image and attach the drawing for your Vision model.
+  – Flashcards (FSRS-6): generate fact-recall cards from your Knowledge graph with your Cheap model; the ones you keep join the graph and the review queue.
+  – Rich code blocks: smiles (chemical structures), abc (music), and tikz (diagrams) render inside the app, with a View source toggle.
+  – Session Notes: a Markdown notes panel beside each session, saved in the class folder so it syncs, exports, and shows in search.
+• Spaced repetition now uses FSRS-6. Existing review cards keep their history and are rescheduled without any migration.
 
-Trajectories and summaries use your saved Cheap model, under the existing plan-only rules, recorded in local usage history, with no fallback to another model. If they're unavailable, chat works exactly as before. Existing libraries open unchanged.
+Flashcard generation uses your saved Cheap model under the existing plan-only rules, with no fallback to another model. Nothing here adds charges or new network access, and existing libraries and settings open unchanged.

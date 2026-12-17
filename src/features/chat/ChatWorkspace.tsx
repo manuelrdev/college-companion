@@ -1,3 +1,6 @@
+import { usePlugins } from "../plugins/PluginsContext";
+import { DrawingPad } from "../plugins/DrawingPad";
+import { SessionNotesPanel } from "../plugins/SessionNotesPanel";
 import {
   ContextBudget,
   TrajectoryPanel,
@@ -20,6 +23,8 @@ import {
   Copy,
   History,
   ImagePlus,
+  NotebookPen,
+  PenTool,
   LoaderCircle,
   LockKeyhole,
   MessageSquare,
@@ -112,6 +117,9 @@ export function ChatWorkspace({
   onResumeApplied?: () => void;
 }) {
   const [session, setSession] = useState<Session | null>(null);
+  const plugins = usePlugins().status.plugins;
+  const [drawing, setDrawing] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>("measure");
   const [chapterId, setChapterId] = useState<string | null>(null);
   const [chapters, setChapters] = useState<Chapter[]>([]);
@@ -445,6 +453,24 @@ export function ChatWorkspace({
       /* Optional help: the conversation is already saved. */
     }
   }
+  async function attachDrawing(url: string) {
+    if (images.length >= 4) {
+      setError("Attach at most four images to one message.");
+      return;
+    }
+    if (url.length > 7_000_000) {
+      setError(
+        "This drawing is larger than 5 MB. Clear some strokes and try again.",
+      );
+      return;
+    }
+    try {
+      const attachment = await aiApi.addImage(classroom.id, url);
+      setImages((list) => [...list, { attachment, url }]);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  }
   async function addImages(files: File[]) {
     const accepted = files.filter((f) =>
       ["image/png", "image/jpeg", "image/gif", "image/webp"].includes(f.type),
@@ -612,545 +638,597 @@ export function ChatWorkspace({
     ["failed", "canceled", "interrupted"].includes(last.status);
   const needsChoice = lastFailed && last.errorCode === "intent_required";
   return (
-    <div className="chat-workspace">
-      {source && (
-        <SourceViewer citation={source} onClose={() => setSource(null)} />
-      )}
-      {pin && (
-        <Modal
-          title="Save an idea"
-          busy={pinBusy}
-          onClose={() => setPin(null)}
-          wide
-        >
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setPinBusy(true);
-              setPinError("");
-              void studyApi
-                .idea(classroom.id, {
-                  id: null,
-                  expectedRevision: null,
-                  title: pinTitle,
-                  body: pin.text,
-                  citations: pin.citations,
-                })
-                .then(() => {
-                  setPin(null);
-                  onSaved();
-                })
-                .catch((e) => setPinError(errorMessage(e)))
-                .finally(() => setPinBusy(false));
-            }}
-          >
-            <label>
-              Idea title
-              <input
-                required
-                value={pinTitle}
-                maxLength={200}
-                onChange={(e) => setPinTitle(e.target.value)}
-              />
-            </label>
-            <label>
-              Proposition
-              <textarea
-                value={pin.text}
-                maxLength={16000}
-                rows={8}
-                onChange={(e) => setPin({ ...pin, text: e.target.value })}
-              />
-            </label>
-            {pinError && (
-              <p role="alert" className="notice error">
-                {pinError}
-              </p>
-            )}
-            <div className="modal-actions">
-              <button className="button primary" disabled={pinBusy}>
-                Save to knowledge graph
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {status?.testMode && (
-        <div className="test-chat-banner">
-          ISOLATED TEST SERVER · Responses are synthetic test fixtures
-        </div>
-      )}
-      <div className="session-toolbar">
-        <div className="session-history">
-          <History size={14} />
-          <select
-            aria-label="Saved sessions"
-            value={session?.id ?? ""}
-            disabled={busy || attaching || loading}
-            onChange={(e) => void openSession(e.target.value)}
-          >
-            <option value="">New learning session</option>
-            {history.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-          </select>
-          <ChevronDown size={12} />
-        </div>
-        <div className="session-toolbar-right">
-          <PlanStatus
-            status={status}
-            spend={classSpend}
-            detail="this class · this device"
-          />
-          <button
-            className="button secondary small"
-            disabled={classroom.readOnly || busy || attaching || loading}
-            onClick={() => void openSession("")}
-          >
-            <Plus size={13} />
-            New session
-          </button>
-        </div>
-      </div>
-      <div className="stepper-row">
-        <LearningStepper
-          phase={phase}
-          busy={busy || attaching || loading || classroom.readOnly}
-          onChange={(p) => void studySettings(p)}
-        />
-        {!classroom.readOnly && (
-          <PhaseTransition
-            phase={phase}
-            flagged={flagged}
-            answered={answered}
-            busy={busy || attaching || loading}
-            onReview={onOpenReview}
-            onPhase={(p) => void studySettings(p)}
+    <div className="chat-shell">
+      <div className="chat-workspace">
+        {drawing && (
+          <DrawingPad
+            reference={images[0]?.url}
+            onAttach={attachDrawing}
+            onClose={() => setDrawing(false)}
           />
         )}
-      </div>
-      {session?.trajectory && (
-        <TrajectoryPanel
-          trajectory={session.trajectory}
-          busy={busy || attaching || loading}
-          readOnly={classroom.readOnly}
-          onToggle={(id, covered) => void toggleMilestone(id, covered)}
-          onExtend={() => void extendTrajectory()}
-        />
-      )}
-      <div className="chat-source-controls">
-        <label>
-          Chapter focus
-          <select
-            aria-label="Chapter focus"
-            value={chapterId ?? ""}
-            disabled={busy || attaching || loading || classroom.readOnly}
-            onChange={(e) => void studySettings(phase, e.target.value || null)}
+        {source && (
+          <SourceViewer citation={source} onClose={() => setSource(null)} />
+        )}
+        {pin && (
+          <Modal
+            title="Save an idea"
+            busy={pinBusy}
+            onClose={() => setPin(null)}
+            wide
           >
-            <option value="">Whole class</option>
-            {chapters.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <ScopePills
-          scope={scope}
-          onChange={setScope}
-          hasClass={true}
-          selfStudy={classroom.semesterId === null}
-        />
-      </div>
-      {loading ? (
-        <div className="chat-loading">
-          <LoaderCircle className="spin" size={19} />
-          Opening saved sessions…
-        </div>
-      ) : (
-        <div
-          className={`conversation-scroll ${session?.messages.length ? "has-conversation" : ""}`}
-          ref={scroll}
-          onScroll={() => {
-            const el = scroll.current;
-            if (el)
-              atBottom.current =
-                el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-          }}
-        >
-          {session?.messages.length ? (
-            <div
-              className="conversation"
-              role="log"
-              aria-label="Learning conversation"
-            >
-              {session.messages.map((message) => (
-                <Message
-                  key={message.id}
-                  classId={classroom.id}
-                  message={message}
-                  extraction={
-                    extraction?.messageId === message.id ? (
-                      <ExtractionStrip
-                        classId={classroom.id}
-                        value={extraction.value}
-                        onDone={(saved) => {
-                          setExtraction(null);
-                          if (saved) {
-                            loadStudy();
-                            onSaved();
-                          }
-                        }}
-                      />
-                    ) : null
-                  }
-                  onError={setError}
-                  citations={session.citationMap?.[message.id] ?? []}
-                  onSource={openSource}
-                  onPin={
-                    classroom.readOnly
-                      ? undefined
-                      : (text, citations) => {
-                          setPin({ text: text.slice(0, 16000), citations });
-                          setPinTitle(
-                            text
-                              .split("\n")[0]
-                              .replace(/^[#* ]+/, "")
-                              .slice(0, 160),
-                          );
-                          setPinError("");
-                        }
-                  }
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="graph-empty chat-empty">
-              <Constellation />
-              <span className="section-kicker">
-                BUILD UNDERSTANDING, ONE CONNECTION AT A TIME
-              </span>
-              <h2>Learning sessions</h2>
-              <p>
-                Start a session to begin learning.
-                <br />
-                Your conversations are saved in this class folder.
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-      <div className="chat-composer-area">
-        {status?.connections.some((c) => c.authMethod === "chatgpt") && (
-          <div className="chat-plan-status">
-            ChatGPT plan connected{" "}
-            <button
-              className="text-link"
-              onClick={() =>
-                void aiApi
-                  .manage("chatgpt-usage")
-                  .catch((e) => setError(errorMessage(e)))
-              }
-            >
-              Manage usage
-            </button>
-          </div>
-        )}
-        {warning && (
-          <div className="notice warning" role="status">
-            {warning}
-          </div>
-        )}
-        {error && (
-          <div className="notice error" role="alert">
-            <span>{error}</span>
-            <button
-              className="icon-button"
-              aria-label="Dismiss chat error"
-              onClick={() => setError("")}
-            >
-              <X size={13} />
-            </button>
-            {session && !busy && (
-              <button
-                className="text-link"
-                onClick={() => void openSession(session.id)}
-              >
-                Reload session
-              </button>
-            )}
-          </div>
-        )}
-        {classroom.readOnly ? (
-          <div className="notice archive-chat-notice">
-            Archived semester · Browse saved conversations here. Reopen the
-            semester from Past semesters to start or continue a session.
-          </div>
-        ) : (
-          <>
-            {needsChoice && !busy ? (
-              <div className="intent-choice">
-                <span>Does this question need code or conceptual theory?</span>
-                <button
-                  className="button secondary small"
-                  onClick={() => void send(last.id, "force-coding")}
-                >
-                  Use Coding
-                </button>
-                <button
-                  className="button secondary small"
-                  onClick={() => void send(last.id, "conceptual")}
-                >
-                  Conceptual
-                </button>
-              </div>
-            ) : lastFailed && !busy ? (
-              <div className="retry-row">
-                <span>
-                  {last.status === "canceled"
-                    ? "Reply stopped. Received text is saved."
-                    : "Your question is saved. You can retry the reply."}
-                </span>
-                <button
-                  className="text-link"
-                  disabled={!status?.ready}
-                  onClick={() => void send(last.id)}
-                >
-                  <RefreshCw size={12} />
-                  Retry reply
-                </button>
-              </div>
-            ) : null}
-            {!status?.ready && (
-              <div className="setup-gate">
-                <div>
-                  <LockKeyhole size={14} />
-                  <span>
-                    {status?.connections.length
-                      ? "Assign all four models before starting a session."
-                      : "Connect a provider and choose your models to start chatting."}
-                  </span>
-                </div>
-                <button onClick={onSetup}>
-                  Set up your models
-                  <ArrowRightIcon />
-                </button>
-              </div>
-            )}
-            {busy && (
-              <div className="generation-status" role="status">
-                <LoaderCircle size={12} className="spin" />
-                {statusText || "Your companion is writing…"}
-              </div>
-            )}
-            <StudyChips
-              busy={busy || attaching || loading}
-              onChoose={(text, p, past) => {
-                setPrompt(text);
-                setPhase(p);
-                if (past) setScope("include-past");
-                textarea.current?.focus();
-              }}
-            />
             <form
-              className={`composer live-composer ${busy ? "generating" : ""}`}
-              onSubmit={submit}
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes("Files")) e.preventDefault();
-              }}
-              onDrop={(e) => {
-                if (!e.dataTransfer.files.length) return;
+              onSubmit={(e) => {
                 e.preventDefault();
-                if (!busy && status?.ready)
-                  void addImages([...e.dataTransfer.files]);
+                setPinBusy(true);
+                setPinError("");
+                void studyApi
+                  .idea(classroom.id, {
+                    id: null,
+                    expectedRevision: null,
+                    title: pinTitle,
+                    body: pin.text,
+                    citations: pin.citations,
+                  })
+                  .then(() => {
+                    setPin(null);
+                    onSaved();
+                  })
+                  .catch((e) => setPinError(errorMessage(e)))
+                  .finally(() => setPinBusy(false));
               }}
             >
-              {(phase === "measure" || phase === "practice") && (
-                <ConfidencePills
-                  value={confidence}
-                  disabled={busy || !status?.ready}
-                  onChange={setConfidence}
-                />
-              )}
-              {images.length > 0 && (
-                <div className="composer-images" aria-label="Attached images">
-                  {images.map((image) => (
-                    <figure key={image.attachment.id}>
-                      <img src={image.url} alt="Attached" />
-                      <button
-                        type="button"
-                        className="icon-button"
-                        aria-label="Remove image"
-                        disabled={busy}
-                        onClick={() =>
-                          setImages((list) =>
-                            list.filter(
-                              (i) => i.attachment.id !== image.attachment.id,
-                            ),
-                          )
-                        }
-                      >
-                        <X size={11} />
-                      </button>
-                    </figure>
-                  ))}
-                  <span className="muted">Sent to your Vision model</span>
-                </div>
-              )}
-              {showReasoning && (
-                <label className="think-out-loud">
-                  Think Out Loud <span>Your reasoning, in your own words</span>
-                  <textarea
-                    aria-label="Think Out Loud reasoning"
-                    disabled={busy}
-                    value={reasoning}
-                    maxLength={4000}
-                    placeholder="Here’s why I think that…"
-                    rows={2}
-                    onChange={(e) => setReasoning(e.target.value)}
-                  />
-                </label>
-              )}
-              <textarea
-                ref={textarea}
-                aria-label="Learning prompt"
-                disabled={!status?.ready || busy || attaching || loading}
-                value={prompt}
-                maxLength={16000}
-                onChange={(e) => setPrompt(e.target.value)}
-                onPaste={(e) => {
-                  const files = [...e.clipboardData.items]
-                    .filter(
-                      (i) => i.kind === "file" && i.type.startsWith("image/"),
-                    )
-                    .map((i) => i.getAsFile())
-                    .filter((f): f is File => !!f);
-                  if (files.length) {
-                    e.preventDefault();
-                    void addImages(files);
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if (
-                    e.key === "Enter" &&
-                    !e.shiftKey &&
-                    !e.nativeEvent.isComposing
-                  ) {
-                    e.preventDefault();
-                    void send();
-                  }
-                }}
-                placeholder="What do you want to learn?"
-                rows={1}
-              />
-              <div className="composer-controls">
-                <button
-                  type="button"
-                  className="icon-button"
-                  disabled={busy || attaching || loading || classroom.readOnly}
-                  onClick={() => void attachMaterial()}
-                  aria-label="Attach material"
-                  title="Attach local material to this chapter or class"
-                >
-                  <Paperclip size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  disabled={
-                    busy || addingImage || !status?.ready || classroom.readOnly
-                  }
-                  onClick={() => imagePicker.current?.click()}
-                  aria-label="Add image"
-                  title="Add an image for the Vision model (you can also paste or drop one)"
-                >
-                  {addingImage ? (
-                    <LoaderCircle size={16} className="spin" />
-                  ) : (
-                    <ImagePlus size={16} />
-                  )}
-                </button>
+              <label>
+                Idea title
                 <input
-                  ref={imagePicker}
-                  type="file"
-                  hidden
-                  multiple
-                  accept="image/png,image/jpeg,image/gif,image/webp"
-                  onChange={(e) => {
-                    const files = [...(e.target.files ?? [])];
-                    e.target.value = "";
-                    void addImages(files);
-                  }}
+                  required
+                  value={pinTitle}
+                  maxLength={200}
+                  onChange={(e) => setPinTitle(e.target.value)}
                 />
-                <label className="routing-select">
-                  <Sparkles size={11} />
-                  <select
-                    aria-label="Routing mode"
-                    disabled={busy}
-                    value={mode}
-                    onChange={(e) => setMode(e.target.value as RoutingMode)}
-                  >
-                    <option value="auto">Auto</option>
-                    <option value="force-coding">Force Coding</option>
-                  </select>
-                  <ChevronDown size={10} />
-                </label>
-                <button
-                  type="button"
-                  className={`reasoning-toggle ${showReasoning ? "active" : ""}`}
-                  aria-pressed={showReasoning}
-                  onClick={() => setShowReasoning(!showReasoning)}
-                >
-                  Think Out Loud
+              </label>
+              <label>
+                Proposition
+                <textarea
+                  value={pin.text}
+                  maxLength={16000}
+                  rows={8}
+                  onChange={(e) => setPin({ ...pin, text: e.target.value })}
+                />
+              </label>
+              {pinError && (
+                <p role="alert" className="notice error">
+                  {pinError}
+                </p>
+              )}
+              <div className="modal-actions">
+                <button className="button primary" disabled={pinBusy}>
+                  Save to knowledge graph
                 </button>
-                <span className="composer-shortcut">↵ Send · ⇧↵ New line</span>
-                {busy ? (
-                  <button
-                    className="stop-button"
-                    type="button"
-                    onClick={() => void stop()}
-                    aria-label="Stop response"
-                  >
-                    <Square size={12} fill="currentColor" />
-                  </button>
-                ) : (
-                  <button
-                    className="chat-send-button"
-                    type="submit"
-                    disabled={
-                      !status?.ready ||
-                      loading ||
-                      attaching ||
-                      addingImage ||
-                      (!prompt.trim() && !images.length)
-                    }
-                    aria-label="Send message"
-                  >
-                    <ArrowUp size={16} />
-                  </button>
-                )}
               </div>
             </form>
-            <div className="chat-caption">
-              <span>
-                <ShieldCheck size={10} />
-                Your question, conversation, and selected local excerpts go to
-                your provider.
-              </span>
-              {session && (
-                <PlanStatus
-                  status={status}
-                  spend={sessionSpend}
-                  detail="this session"
-                />
+          </Modal>
+        )}
+
+        {status?.testMode && (
+          <div className="test-chat-banner">
+            ISOLATED TEST SERVER · Responses are synthetic test fixtures
+          </div>
+        )}
+        <div className="session-toolbar">
+          <div className="session-history">
+            <History size={14} />
+            <select
+              aria-label="Saved sessions"
+              value={session?.id ?? ""}
+              disabled={busy || attaching || loading}
+              onChange={(e) => void openSession(e.target.value)}
+            >
+              <option value="">New learning session</option>
+              {history.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={12} />
+          </div>
+          <div className="session-toolbar-right">
+            <PlanStatus
+              status={status}
+              spend={classSpend}
+              detail="this class · this device"
+            />
+            {plugins.sessionNotes && (
+              <button
+                className="button secondary small"
+                aria-pressed={notesOpen}
+                onClick={() => setNotesOpen((v) => !v)}
+              >
+                <NotebookPen size={13} />
+                Notes
+              </button>
+            )}
+            <button
+              className="button secondary small"
+              disabled={classroom.readOnly || busy || attaching || loading}
+              onClick={() => void openSession("")}
+            >
+              <Plus size={13} />
+              New session
+            </button>
+          </div>
+        </div>
+        <div className="stepper-row">
+          <LearningStepper
+            phase={phase}
+            busy={busy || attaching || loading || classroom.readOnly}
+            onChange={(p) => void studySettings(p)}
+          />
+          {!classroom.readOnly && (
+            <PhaseTransition
+              phase={phase}
+              flagged={flagged}
+              answered={answered}
+              busy={busy || attaching || loading}
+              onReview={onOpenReview}
+              onPhase={(p) => void studySettings(p)}
+            />
+          )}
+        </div>
+        {session?.trajectory && (
+          <TrajectoryPanel
+            trajectory={session.trajectory}
+            busy={busy || attaching || loading}
+            readOnly={classroom.readOnly}
+            onToggle={(id, covered) => void toggleMilestone(id, covered)}
+            onExtend={() => void extendTrajectory()}
+          />
+        )}
+        <div className="chat-source-controls">
+          <label>
+            Chapter focus
+            <select
+              aria-label="Chapter focus"
+              value={chapterId ?? ""}
+              disabled={busy || attaching || loading || classroom.readOnly}
+              onChange={(e) =>
+                void studySettings(phase, e.target.value || null)
+              }
+            >
+              <option value="">Whole class</option>
+              {chapters.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          <ScopePills
+            scope={scope}
+            onChange={setScope}
+            hasClass={true}
+            selfStudy={classroom.semesterId === null}
+          />
+        </div>
+        {loading ? (
+          <div className="chat-loading">
+            <LoaderCircle className="spin" size={19} />
+            Opening saved sessions…
+          </div>
+        ) : (
+          <div
+            className={`conversation-scroll ${session?.messages.length ? "has-conversation" : ""}`}
+            ref={scroll}
+            onScroll={() => {
+              const el = scroll.current;
+              if (el)
+                atBottom.current =
+                  el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            }}
+          >
+            {session?.messages.length ? (
+              <div
+                className="conversation"
+                role="log"
+                aria-label="Learning conversation"
+              >
+                {session.messages.map((message) => (
+                  <Message
+                    key={message.id}
+                    classId={classroom.id}
+                    message={message}
+                    extraction={
+                      extraction?.messageId === message.id ? (
+                        <ExtractionStrip
+                          classId={classroom.id}
+                          value={extraction.value}
+                          onDone={(saved) => {
+                            setExtraction(null);
+                            if (saved) {
+                              loadStudy();
+                              onSaved();
+                            }
+                          }}
+                        />
+                      ) : null
+                    }
+                    onError={setError}
+                    citations={session.citationMap?.[message.id] ?? []}
+                    onSource={openSource}
+                    onPin={
+                      classroom.readOnly
+                        ? undefined
+                        : (text, citations) => {
+                            setPin({ text: text.slice(0, 16000), citations });
+                            setPinTitle(
+                              text
+                                .split("\n")[0]
+                                .replace(/^[#* ]+/, "")
+                                .slice(0, 160),
+                            );
+                            setPinError("");
+                          }
+                    }
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="graph-empty chat-empty">
+                <Constellation />
+                <span className="section-kicker">
+                  BUILD UNDERSTANDING, ONE CONNECTION AT A TIME
+                </span>
+                <h2>Learning sessions</h2>
+                <p>
+                  Start a session to begin learning.
+                  <br />
+                  Your conversations are saved in this class folder.
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+        <div className="chat-composer-area">
+          {status?.connections.some((c) => c.authMethod === "chatgpt") && (
+            <div className="chat-plan-status">
+              ChatGPT plan connected{" "}
+              <button
+                className="text-link"
+                onClick={() =>
+                  void aiApi
+                    .manage("chatgpt-usage")
+                    .catch((e) => setError(errorMessage(e)))
+                }
+              >
+                Manage usage
+              </button>
+            </div>
+          )}
+          {warning && (
+            <div className="notice warning" role="status">
+              {warning}
+            </div>
+          )}
+          {error && (
+            <div className="notice error" role="alert">
+              <span>{error}</span>
+              <button
+                className="icon-button"
+                aria-label="Dismiss chat error"
+                onClick={() => setError("")}
+              >
+                <X size={13} />
+              </button>
+              {session && !busy && (
+                <button
+                  className="text-link"
+                  onClick={() => void openSession(session.id)}
+                >
+                  Reload session
+                </button>
               )}
             </div>
-          </>
-        )}
+          )}
+          {classroom.readOnly ? (
+            <div className="notice archive-chat-notice">
+              Archived semester · Browse saved conversations here. Reopen the
+              semester from Past semesters to start or continue a session.
+            </div>
+          ) : (
+            <>
+              {needsChoice && !busy ? (
+                <div className="intent-choice">
+                  <span>
+                    Does this question need code or conceptual theory?
+                  </span>
+                  <button
+                    className="button secondary small"
+                    onClick={() => void send(last.id, "force-coding")}
+                  >
+                    Use Coding
+                  </button>
+                  <button
+                    className="button secondary small"
+                    onClick={() => void send(last.id, "conceptual")}
+                  >
+                    Conceptual
+                  </button>
+                </div>
+              ) : lastFailed && !busy ? (
+                <div className="retry-row">
+                  <span>
+                    {last.status === "canceled"
+                      ? "Reply stopped. Received text is saved."
+                      : "Your question is saved. You can retry the reply."}
+                  </span>
+                  <button
+                    className="text-link"
+                    disabled={!status?.ready}
+                    onClick={() => void send(last.id)}
+                  >
+                    <RefreshCw size={12} />
+                    Retry reply
+                  </button>
+                </div>
+              ) : null}
+              {!status?.ready && (
+                <div className="setup-gate">
+                  <div>
+                    <LockKeyhole size={14} />
+                    <span>
+                      {status?.connections.length
+                        ? "Assign all four models before starting a session."
+                        : "Connect a provider and choose your models to start chatting."}
+                    </span>
+                  </div>
+                  <button onClick={onSetup}>
+                    Set up your models
+                    <ArrowRightIcon />
+                  </button>
+                </div>
+              )}
+              {busy && (
+                <div className="generation-status" role="status">
+                  <LoaderCircle size={12} className="spin" />
+                  {statusText || "Your companion is writing…"}
+                </div>
+              )}
+              <StudyChips
+                busy={busy || attaching || loading}
+                onChoose={(text, p, past) => {
+                  setPrompt(text);
+                  setPhase(p);
+                  if (past) setScope("include-past");
+                  textarea.current?.focus();
+                }}
+              />
+              <form
+                className={`composer live-composer ${busy ? "generating" : ""}`}
+                onSubmit={submit}
+                onDragOver={(e) => {
+                  if (e.dataTransfer.types.includes("Files"))
+                    e.preventDefault();
+                }}
+                onDrop={(e) => {
+                  if (!e.dataTransfer.files.length) return;
+                  e.preventDefault();
+                  if (!busy && status?.ready)
+                    void addImages([...e.dataTransfer.files]);
+                }}
+              >
+                {(phase === "measure" || phase === "practice") && (
+                  <ConfidencePills
+                    value={confidence}
+                    disabled={busy || !status?.ready}
+                    onChange={setConfidence}
+                  />
+                )}
+                {images.length > 0 && (
+                  <div className="composer-images" aria-label="Attached images">
+                    {images.map((image) => (
+                      <figure key={image.attachment.id}>
+                        <img src={image.url} alt="Attached" />
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-label="Remove image"
+                          disabled={busy}
+                          onClick={() =>
+                            setImages((list) =>
+                              list.filter(
+                                (i) => i.attachment.id !== image.attachment.id,
+                              ),
+                            )
+                          }
+                        >
+                          <X size={11} />
+                        </button>
+                      </figure>
+                    ))}
+                    <span className="muted">Sent to your Vision model</span>
+                  </div>
+                )}
+                {showReasoning && (
+                  <label className="think-out-loud">
+                    Think Out Loud{" "}
+                    <span>Your reasoning, in your own words</span>
+                    <textarea
+                      aria-label="Think Out Loud reasoning"
+                      disabled={busy}
+                      value={reasoning}
+                      maxLength={4000}
+                      placeholder="Here’s why I think that…"
+                      rows={2}
+                      onChange={(e) => setReasoning(e.target.value)}
+                    />
+                  </label>
+                )}
+                <textarea
+                  ref={textarea}
+                  aria-label="Learning prompt"
+                  disabled={!status?.ready || busy || attaching || loading}
+                  value={prompt}
+                  maxLength={16000}
+                  onChange={(e) => setPrompt(e.target.value)}
+                  onPaste={(e) => {
+                    const files = [...e.clipboardData.items]
+                      .filter(
+                        (i) => i.kind === "file" && i.type.startsWith("image/"),
+                      )
+                      .map((i) => i.getAsFile())
+                      .filter((f): f is File => !!f);
+                    if (files.length) {
+                      e.preventDefault();
+                      void addImages(files);
+                    }
+                  }}
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.shiftKey &&
+                      !e.nativeEvent.isComposing
+                    ) {
+                      e.preventDefault();
+                      void send();
+                    }
+                  }}
+                  placeholder="What do you want to learn?"
+                  rows={1}
+                />
+                <div className="composer-controls">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    disabled={
+                      busy || attaching || loading || classroom.readOnly
+                    }
+                    onClick={() => void attachMaterial()}
+                    aria-label="Attach material"
+                    title="Attach local material to this chapter or class"
+                  >
+                    <Paperclip size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    disabled={
+                      busy ||
+                      addingImage ||
+                      !status?.ready ||
+                      classroom.readOnly
+                    }
+                    onClick={() => imagePicker.current?.click()}
+                    aria-label="Add image"
+                    title="Add an image for the Vision model (you can also paste or drop one)"
+                  >
+                    {addingImage ? (
+                      <LoaderCircle size={16} className="spin" />
+                    ) : (
+                      <ImagePlus size={16} />
+                    )}
+                  </button>
+                  {plugins.drawingPad && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      disabled={busy || addingImage || images.length >= 4}
+                      onClick={() => setDrawing(true)}
+                      aria-label="Open Drawing Pad"
+                      title="Draw or annotate, then attach the drawing (Vision model)"
+                    >
+                      <PenTool size={16} />
+                    </button>
+                  )}
+                  <input
+                    ref={imagePicker}
+                    type="file"
+                    hidden
+                    multiple
+                    accept="image/png,image/jpeg,image/gif,image/webp"
+                    onChange={(e) => {
+                      const files = [...(e.target.files ?? [])];
+                      e.target.value = "";
+                      void addImages(files);
+                    }}
+                  />
+                  <label className="routing-select">
+                    <Sparkles size={11} />
+                    <select
+                      aria-label="Routing mode"
+                      disabled={busy}
+                      value={mode}
+                      onChange={(e) => setMode(e.target.value as RoutingMode)}
+                    >
+                      <option value="auto">Auto</option>
+                      <option value="force-coding">Force Coding</option>
+                    </select>
+                    <ChevronDown size={10} />
+                  </label>
+                  <button
+                    type="button"
+                    className={`reasoning-toggle ${showReasoning ? "active" : ""}`}
+                    aria-pressed={showReasoning}
+                    onClick={() => setShowReasoning(!showReasoning)}
+                  >
+                    Think Out Loud
+                  </button>
+                  <span className="composer-shortcut">
+                    ↵ Send · ⇧↵ New line
+                  </span>
+                  {busy ? (
+                    <button
+                      className="stop-button"
+                      type="button"
+                      onClick={() => void stop()}
+                      aria-label="Stop response"
+                    >
+                      <Square size={12} fill="currentColor" />
+                    </button>
+                  ) : (
+                    <button
+                      className="chat-send-button"
+                      type="submit"
+                      disabled={
+                        !status?.ready ||
+                        loading ||
+                        attaching ||
+                        addingImage ||
+                        (!prompt.trim() && !images.length)
+                      }
+                      aria-label="Send message"
+                    >
+                      <ArrowUp size={16} />
+                    </button>
+                  )}
+                </div>
+              </form>
+              <div className="chat-caption">
+                <span>
+                  <ShieldCheck size={10} />
+                  Your question, conversation, and selected local excerpts go to
+                  your provider.
+                </span>
+                {session && (
+                  <PlanStatus
+                    status={status}
+                    spend={sessionSpend}
+                    detail="this session"
+                  />
+                )}
+              </div>
+            </>
+          )}
+        </div>
       </div>
+      {plugins.sessionNotes && notesOpen && (
+        <SessionNotesPanel
+          classId={classroom.id}
+          sessionId={session?.id ?? null}
+          readOnly={classroom.readOnly}
+          onClose={() => setNotesOpen(false)}
+        />
+      )}
     </div>
   );
 }

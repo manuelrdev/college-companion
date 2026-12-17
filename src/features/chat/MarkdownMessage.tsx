@@ -10,6 +10,15 @@ import { aiApi } from "../../lib/ai";
 import { errorMessage } from "../../lib/ipc";
 import type { Citation } from "../../lib/study-contracts";
 import { useThemeTokens } from "../themes/ThemeProvider";
+import { normalizeMath } from "./math";
+import { usePlugins } from "../plugins/PluginsContext";
+import {
+  RichBlock,
+  richLanguages,
+  type RichLanguage,
+} from "../plugins/RichBlock";
+import { RunnableCode } from "../plugins/RunnableCode";
+import { runnableLanguages } from "../../lib/plugins";
 
 export function safeSvg(value: string) {
   if (value.length > 250000) return "";
@@ -140,10 +149,13 @@ export default function MarkdownMessage({
   citations?: Citation[];
   onSource?: (c: Citation) => void;
 }) {
-  const labeled = content.replace(/\[S([0-9]+)\](?!\()/g, (text, number) =>
-    citations.some((c) => c.label === "S" + number)
-      ? "[" + ("S" + number) + "](#source-S" + number + ")"
-      : text,
+  const plugins = usePlugins().status.plugins;
+  const labeled = normalizeMath(content).replace(
+    /\[S([0-9]+)\](?!\()/g,
+    (text, number) =>
+      citations.some((c) => c.label === "S" + number)
+        ? "[" + ("S" + number) + "](#source-S" + number + ")"
+        : text,
   );
   return (
     <Markdown
@@ -255,12 +267,28 @@ export default function MarkdownMessage({
           const language = /language-([\w-]+)/.exec(className ?? "")?.[1];
           if (language === "mermaid" || language === "svg")
             return <Diagram source={source} svg={language === "svg"} />;
-          if (className?.includes("language-"))
+          if (
+            plugins.richCodeBlocks &&
+            language &&
+            (richLanguages as readonly string[]).includes(language)
+          )
             return (
+              <RichBlock language={language as RichLanguage} source={source} />
+            );
+          if (className?.includes("language-")) {
+            const block = (
               <pre>
                 <code className={className}>{children}</code>
               </pre>
             );
+            return language && runnableLanguages[language.toLowerCase()] ? (
+              <RunnableCode language={language} source={source}>
+                {block}
+              </RunnableCode>
+            ) : (
+              block
+            );
+          }
           return <code className={className}>{children}</code>;
         },
       }}

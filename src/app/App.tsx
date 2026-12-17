@@ -1,3 +1,5 @@
+import { usePlugins } from "../features/plugins/PluginsContext";
+import { WindowControls } from "../components/WindowControls";
 import { useCallback, useEffect, useState } from "react";
 import { Avatar } from "../components/Avatar";
 import {
@@ -81,7 +83,7 @@ const preview: Bootstrap = {
   classes: [],
   activeClassId: null,
   warnings: [],
-  appVersion: "0.11.0",
+  appVersion: "0.12.0",
   libraryId: null,
   semesters: [],
   activeSemesterId: null,
@@ -96,6 +98,12 @@ export default function App() {
   const [data, setData] = useState<Bootstrap | null>(
     nativeAvailable ? null : preview,
   );
+  const plugins = usePlugins();
+  const refreshPlugins = plugins.refresh;
+  useEffect(() => {
+    // Plugin toggles live in the library settings, so reload them per library.
+    void refreshPlugins();
+  }, [data?.libraryId, data?.rootPath, refreshPlugins]);
   useEffect(() => {
     if (data?.profile && nativeAvailable)
       void appearance.refresh().catch(() => {});
@@ -509,7 +517,7 @@ export default function App() {
       </aside>
 
       <main className="workspace-main">
-        <header className="workspace-topbar">
+        <header className="workspace-topbar" data-tauri-drag-region>
           <div className="breadcrumbs" data-tauri-drag-region>
             <GraduationCap size={17} />
             <span>{workspaceName}</span>
@@ -568,6 +576,7 @@ export default function App() {
               <FolderOpen size={16} />
             </button>
           </div>
+          <WindowControls />
         </header>
         {!!syncStatus?.conflicts.length && (
           <div className="archive-banner">

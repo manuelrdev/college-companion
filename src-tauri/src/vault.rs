@@ -36,6 +36,9 @@ struct Settings {
     active_semester_id: Option<Uuid>,
     #[serde(default)]
     self_study: bool,
+    /// Device-only permission for the Coding questions plugin to run code.
+    #[serde(default)]
+    local_code_runs: bool,
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
 }
@@ -49,6 +52,7 @@ impl Default for Settings {
             active_class_id: None,
             active_semester_id: None,
             self_study: false,
+            local_code_runs: false,
             extra: Default::default(),
         }
     }
@@ -141,6 +145,13 @@ impl VaultService {
         ))
     }
 
+    pub fn local_code_runs(&self) -> bool {
+        self.settings.local_code_runs
+    }
+    pub fn set_local_code_runs(&mut self, enabled: bool) -> Result<()> {
+        self.settings.local_code_runs = enabled;
+        self.save_settings()
+    }
     pub fn local_context(&self) -> Result<crate::workspace::Context> {
         Ok(crate::workspace::Context {
             root: self.require_root()?,

@@ -1,5 +1,5 @@
 /**
- * FSRS-5 spaced repetition with metacognitive calibration.
+ * FSRS-6 spaced repetition with metacognitive calibration.
  *
  * Each proposition becomes a card with a memory stability (days until recall
  * probability falls to 90%) and a difficulty (1–10). After every review the card
@@ -28,14 +28,20 @@ export interface ReviewCard {
   writerDeviceId: string;
 }
 
-/** FSRS-5 default parameters (open-spaced-repetition). */
+/**
+ * FSRS-6 default parameters (open-spaced-repetition, 21 weights). FSRS-6 adds
+ * a trainable forgetting-curve decay (w20) and a same-day stability damping
+ * term (w19). Stability and difficulty keep their FSRS-5 meaning, so cards
+ * saved by earlier versions are rescheduled without migration.
+ */
 export const W = [
-  0.40255, 1.18385, 3.173, 15.69105, 7.1949, 0.5345, 1.4604, 0.0046, 1.54575,
-  0.1192, 1.01925, 1.9395, 0.11, 0.29605, 2.2698, 0.2315, 2.9898, 0.51655,
-  0.6621,
+  0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666,
+  0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658,
+  0.1542,
 ] as const;
-const DECAY = -0.5;
-const FACTOR = 19 / 81;
+const DECAY = -W[20];
+/** Chosen so retrievability is exactly 90% when elapsed days equal stability. */
+const FACTOR = Math.pow(0.9, 1 / DECAY) - 1;
 export const TARGET_RETENTION = 0.9;
 const DAY = 86_400_000;
 const grade: Record<Rating, 1 | 2 | 3 | 4> = {
@@ -84,7 +90,12 @@ function forgetStability(d: number, s: number, r: number) {
     Math.pow(d, -W[12]) *
     (Math.pow(s + 1, W[13]) - 1) *
     Math.exp(W[14] * (1 - r));
-  return Math.min(next, s);
+  return Math.min(next, s / Math.exp(W[17] * W[18]));
+}
+/** FSRS-6 same-day stability: damped for already-stable cards. */
+function shortTermStability(s: number, g: number) {
+  const increase = Math.exp(W[17] * (g - 3 + W[18])) * Math.pow(s, -W[19]);
+  return s * (g >= 3 ? Math.max(increase, 1) : increase);
 }
 
 export function newCard(
@@ -130,8 +141,8 @@ export function review(
     const r = retrievability(elapsed, card.stability);
     difficulty = nextDifficulty(card.difficulty, g);
     if (elapsed < 1)
-      // Same-day review (FSRS-5 short-term stability).
-      stability = card.stability * Math.exp(W[17] * (g - 3 + W[18]));
+      // Same-day review (FSRS-6 short-term stability).
+      stability = shortTermStability(card.stability, g);
     else if (g === 1)
       stability = forgetStability(card.difficulty, card.stability, r);
     else stability = recallStability(card.difficulty, card.stability, r, g);

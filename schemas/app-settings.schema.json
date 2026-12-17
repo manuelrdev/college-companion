@@ -21,6 +21,17 @@
     },
     "schoolTheme": {
       "default": null
+    },
+    "plugins": {
+      "description": "Core plugins, all off until the learner turns them on.",
+      "$ref": "#/$defs/PluginSettings",
+      "default": {
+        "codingQuestions": false,
+        "drawingPad": false,
+        "flashcards": false,
+        "richCodeBlocks": false,
+        "sessionNotes": false
+      }
     }
   },
   "additionalProperties": false,
@@ -29,5 +40,34 @@
     "appearanceMode",
     "customThemes",
     "syncEnabled"
-  ]
+  ],
+  "$defs": {
+    "PluginSettings": {
+      "description": "Optional study features. Running code locally is a separate, per-device\npermission and is never stored here, so it never syncs to another computer.",
+      "type": "object",
+      "properties": {
+        "codingQuestions": {
+          "type": "boolean",
+          "default": false
+        },
+        "drawingPad": {
+          "type": "boolean",
+          "default": false
+        },
+        "flashcards": {
+          "type": "boolean",
+          "default": false
+        },
+        "richCodeBlocks": {
+          "type": "boolean",
+          "default": false
+        },
+        "sessionNotes": {
+          "type": "boolean",
+          "default": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
 }

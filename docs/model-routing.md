@@ -46,18 +46,27 @@ A turn with images always uses the **Vision** binding, which must be a catalog m
 
 ## Study assistant (Cheap tier)
 
-[ai/assist.rs](../src-tauri/src/ai/assist.rs) runs four bounded, structured tasks on the saved Cheap model only. Each one sends a strict JSON schema (native structured output on OpenAI, Anthropic, and Gemini; a JSON-only instruction plus tolerant parsing on Copilot), is recorded in the usage ledger with the class, goes through the plan-only billing guard, and never falls back to another tier. Results are validated in Rust; nothing is written to the vault until the learner confirms it.
+[ai/assist.rs](../src-tauri/src/ai/assist.rs) runs bounded, structured tasks on the saved Cheap model only. Each one sends a strict JSON schema (native structured output on OpenAI, Anthropic, and Gemini; a JSON-only instruction plus tolerant parsing on Copilot), is recorded in the usage ledger with the class, goes through the plan-only billing guard, and never falls back to another tier. Results are validated in Rust; nothing is written to the vault until the learner confirms it.
 
-| Task              | Trigger                                                       | Budget | On failure                                  |
-| ----------------- | ------------------------------------------------------------- | ------ | ------------------------------------------- |
-| `recall_check`    | **Check attempt with AI** in the Review queue                 | 25 s   | Shows the error; the learner rates manually |
-| `concept_extract` | After a completed Teach or Measure answer                     | 30 s   | Silent; no proposals are shown              |
-| `chain_suggest`   | **Auto-link chains with AI** in the Knowledge graph           | 30 s   | Shows the error                             |
-| `query_expand`    | Every grounded chat turn and library search                   | 1.5 s  | Silent; literal search only                 |
-| `trajectory_plan` | After a completed Plan reply (≥300 characters)                | 30 s   | Silent; the previous trajectory is kept     |
-| `session_summary` | Before a reply, when ≥4 older messages left the recent window | 20 s   | Silent; recent turns only                   |
+| Task                 | Trigger                                                            | Budget | On failure                                  |
+| -------------------- | ------------------------------------------------------------------ | ------ | ------------------------------------------- |
+| `recall_check`       | **Check attempt with AI** in the Review queue                      | 25 s   | Shows the error; the learner rates manually |
+| `concept_extract`    | After a completed Teach or Measure answer                          | 30 s   | Silent; no proposals are shown              |
+| `chain_suggest`      | **Auto-link chains with AI** in the Knowledge graph                | 30 s   | Shows the error                             |
+| `query_expand`       | Every grounded chat turn and library search                        | 1.5 s  | Silent; literal search only                 |
+| `trajectory_plan`    | After a completed Plan reply (≥300 characters)                     | 30 s   | Silent; the previous trajectory is kept     |
+| `session_summary`    | Before a reply, when ≥4 older messages left the recent window      | 20 s   | Silent; recent turns only                   |
+| `flashcard_generate` | **Generate flashcards** in the Review queue (Flashcards plugin on) | 40 s   | Shows the error; nothing is saved           |
 
 Query expansion only runs when the Cheap binding is a ChatGPT-plan connection (or the isolated test server). Copilot's isolated runtime cannot start within 1.5 seconds, so Copilot setups always use literal search. Expansion merges up to eight sanitized one- or two-word terms into the FTS5 `bm25` query; offline, unconfigured, or slow setups search exactly as before.
+
+### Math formatting
+
+Every tier's system prompt and every phase's guidance require LaTeX for math: `$...$` inline and `$$...$$` for display equations, never plain-text ASCII math. The renderer also rewrites `\( \)` and `\[ \]` delimiters to dollar signs outside code, so math always reaches KaTeX. KaTeX is bundled and runs with `trust` off.
+
+### Core plugins and routing
+
+Drawings from the Drawing Pad are ordinary chat images, so a message carrying one routes to the Vision tier exactly like a pasted photo. Flashcard generation is one Cheap-tier task (above). Local code runs never call a model: they run a confirmed snippet with `node`, `python3` (`python` or `py` on Windows), or `rustc` on the learner's own computer.
 
 ## Stage 1: local detection
 

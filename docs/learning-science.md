@@ -54,9 +54,9 @@ Every saved idea (proposition) becomes a card. The **Review queue** tab in a cla
 1. Picks due cards: confident errors first, then the rest, interleaved round-robin across chapters, most-forgotten first within a chapter.
 2. Shows the idea's title. You choose a confidence (Guessing, Fairly sure, Certain) and may write an attempt.
 3. Reveals the saved idea, then you rate recall: **Again**, **Hard**, **Good**, or **Easy**.
-4. Reschedules the card with FSRS-5 at 90% target retention. Again brings it back within the session; other ratings space it out by the new stability.
+4. Reschedules the card with FSRS-6 at 90% target retention. Again brings it back within the session; other ratings space it out by the new stability.
 
-The scheduler is [src/lib/fsrs.ts](../src/lib/fsrs.ts), using the published FSRS-5 default parameters. Each card stores `stability` (days until recall drops to 90%), `difficulty` (1–10), `due`, `lastReview`, `reps`, `lapses`, `lastRating`, `lastConfidence`, `hypercorrectionFlag`, and the counts used for calibration. A card's chapter is inferred from the materials its citations point to.
+The scheduler is [src/lib/fsrs.ts](../src/lib/fsrs.ts), using the published FSRS-6 default parameters (21 weights). FSRS-6 learns the forgetting-curve decay (w20, default 0.1542 instead of FSRS-5's fixed 0.5) and damps same-day stability gains for cards that are already stable (w19). Stability and difficulty mean the same as in FSRS-5, so cards saved by earlier versions are rescheduled as they are, without migration. Each card stores `stability` (days until recall drops to 90%), `difficulty` (1–10), `due`, `lastReview`, `reps`, `lapses`, `lastRating`, `lastConfidence`, `hypercorrectionFlag`, and the counts used for calibration. A card's chapter is inferred from the materials its citations point to.
 
 Cards are saved by [src-tauri/src/study/review.rs](../src-tauri/src/study/review.rs) at `memory/reviews/<proposition-id>.json` inside the class folder, validated against [the review card schema](../schemas/review-card.schema.json). They travel with the class through sync and portable bundles. If the same card is reviewed on two computers before they sync, the sync engine keeps both versions for conflict review rather than overwriting either.
 
@@ -84,4 +84,8 @@ Strong handles Measure, Plan, and Teach; Coding handles programming practice; Vi
 - Kornell, N., Hays, M. J., & Bjork, R. A. (2009). Unsuccessful retrieval attempts enhance subsequent learning. _Journal of Experimental Psychology: Learning, Memory, and Cognition_, 35(4), 989–998.
 - Roediger, H. L., & Karpicke, J. D. (2006). Test-enhanced learning. _Psychological Science_, 17(3), 249–255.
 - Rohrer, D., & Taylor, K. (2007). The shuffling of mathematics problems improves learning. _Instructional Science_, 35(6), 481–498.
-- Open Spaced Repetition. FSRS-5 algorithm and default parameters. https://github.com/open-spaced-repetition
+- Open Spaced Repetition. FSRS-6 algorithm and default parameters. https://github.com/open-spaced-repetition
+
+## Flashcards plugin
+
+With **Settings → Core plugins → Flashcards** on, the Review queue offers **Generate flashcards from Knowledge graph**. One Cheap-tier call (the model you assigned, under the plan-only rules) turns saved ideas and reasoning chains into atomic fact-recall cues: one question per fact, definition, relation, or step, with a minimal answer. Cards must cite the ideas they came from; anything else is dropped. Each card you keep is saved as an idea whose prerequisites are its source ideas, so it shows in the Knowledge graph and is scheduled with FSRS-6 like any other card. Nothing is imported from or exported to other flashcard apps.

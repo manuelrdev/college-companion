@@ -195,6 +195,31 @@ pub struct AppSettings {
     pub sync_enabled: bool,
     #[serde(default)]
     pub school_theme: Option<serde_json::Value>,
+    /// Core plugins, all off until the learner turns them on. Omitted from the
+    /// file while all are off, so older app versions keep reading it.
+    #[serde(default, skip_serializing_if = "PluginSettings::is_default")]
+    pub plugins: PluginSettings,
+}
+/// Optional study features. Running code locally is a separate, per-device
+/// permission and is never stored here, so it never syncs to another computer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PluginSettings {
+    #[serde(default)]
+    pub coding_questions: bool,
+    #[serde(default)]
+    pub drawing_pad: bool,
+    #[serde(default)]
+    pub flashcards: bool,
+    #[serde(default)]
+    pub rich_code_blocks: bool,
+    #[serde(default)]
+    pub session_notes: bool,
+}
+impl PluginSettings {
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
 }
 impl Default for AppSettings {
     fn default() -> Self {
@@ -204,6 +229,7 @@ impl Default for AppSettings {
             custom_themes: vec![],
             sync_enabled: false,
             school_theme: None,
+            plugins: PluginSettings::default(),
         }
     }
 }

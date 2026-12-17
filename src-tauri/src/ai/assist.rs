@@ -33,6 +33,7 @@ pub enum Task {
     QueryExpand,
     TrajectoryPlan,
     SessionSummary,
+    FlashcardGenerate,
 }
 impl Task {
     pub fn name(self) -> &'static str {
@@ -43,6 +44,7 @@ impl Task {
             Self::QueryExpand => "query_expand",
             Self::TrajectoryPlan => "trajectory_plan",
             Self::SessionSummary => "session_summary",
+            Self::FlashcardGenerate => "flashcard_generate",
         }
     }
     fn instructions(self) -> &'static str {
@@ -52,6 +54,7 @@ impl Task {
             Self::ChainSuggest => "Propose up to 5 reasoning chains that connect the supplied ideas by prerequisite or cause-and-effect. Return exactly JSON {\"chains\":[{\"title\":\"...\",\"explanation\":\"...\",\"steps\":[\"<id>\",\"<id>\"]}]}. Each chain has 2 to 8 distinct steps in order, using only supplied idea ids. The explanation says in one or two sentences why each step leads to the next. Skip chains that are already listed as existing. Return an empty list when no real connection exists.",
             Self::TrajectoryPlan => "Turn the tutor's plan into a structured learning trajectory for one continuous session. Return exactly JSON {\"title\":\"...\",\"milestones\":[{\"title\":\"...\",\"stage\":\"primer\"|\"core\"|\"mastery\",\"focus\":\"...\"}]}. Keep every area the learner asked for and every milestone the tutor planned, in teaching order: primer milestones build intuition, core milestones cover the mechanics, mastery milestones cover edge cases, synthesis, and hard transfer. 3 to 24 milestones; each title is short and each focus is one sentence. When previous milestones are supplied, keep their titles where they still apply so progress is preserved, and add or deepen milestones as the plan asks.",
             Self::SessionSummary => "Compress earlier tutoring turns into a running summary the tutor can rely on later in the same session. Return exactly JSON {\"summary\":\"...\"}. Merge the previous summary with the new turns. Keep: topics covered and how far each went, definitions and worked results the learner now has, the learner's misconceptions and confident errors and whether they were fixed, open questions, and promises the tutor made. Plain sentences or short bullet lines, at most 700 words. Do not invent content.",
+            Self::FlashcardGenerate => "Write atomic fact-recall flashcards from the learner's saved ideas and reasoning chains. Return exactly JSON {\"cards\":[{\"cue\":\"...\",\"answer\":\"...\",\"sourceIds\":[\"<id>\"]}]}. Each cue is one short question that tests exactly one fact, definition, relation, or step; each answer is the minimal complete answer in one or two sentences. Use LaTeX ($...$) for any math. Use only the supplied ideas as content and cite their ids in sourceIds. Do not repeat an existing idea title as a cue. At most 12 cards.",
             Self::QueryExpand => "Expand the learner's search question into 5 to 8 short domain keywords or synonyms that would appear in course notes. Return exactly JSON {\"terms\":[\"...\"]}. Single words or two-word phrases only; no punctuation, no explanation.",
         }
     }
@@ -81,6 +84,11 @@ impl Task {
                     "title":text(160),"stage":{"type":"string","enum":["primer","core","mastery"]},"focus":text(400)},
                     "required":["title","stage","focus"],"additionalProperties":false}}},
                 "required":["title","milestones"],"additionalProperties":false}),
+            Self::FlashcardGenerate => json!({"type":"object","properties":{
+                "cards":{"type":"array","maxItems":12,"items":{"type":"object","properties":{
+                    "cue":text(200),"answer":text(600),"sourceIds":{"type":"array","maxItems":4,"items":text(40)}},
+                    "required":["cue","answer","sourceIds"],"additionalProperties":false}}},
+                "required":["cards"],"additionalProperties":false}),
             Self::SessionSummary => json!({"type":"object","properties":{"summary":text(6000)},
                 "required":["summary"],"additionalProperties":false}),
             Self::QueryExpand => json!({"type":"object","properties":{
@@ -611,6 +619,63 @@ pub fn trajectory_result(value: Value, previous: Option<&Trajectory>) -> Result<
         updated_at: chrono::Utc::now(),
     })
 }
+/// A proposed flashcard; saving it creates an idea that depends on its sources.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FlashcardProposal {
+    pub cue: String,
+    pub answer: String,
+    pub source_ids: Vec<Uuid>,
+}
+pub fn flashcard_input(
+    class: &str,
+    ideas: &[Proposition],
+    chains: &[crate::study::records::ReasoningChain],
+) -> Result<Value> {
+    if ideas.is_empty() {
+        return Err(assist_error(
+            "Save at least one idea to the Knowledge graph first.",
+        ));
+    }
+    Ok(json!({
+        "class": clip(class, 200),
+        "ideas": ideas.iter().take(60).map(|p| json!({"id": p.id, "title": clip(&p.title, 200), "body": clip(&p.body, 800)})).collect::<Vec<_>>(),
+        "chains": chains.iter().take(20).map(|c| json!({"title": clip(&c.title, 200), "steps": c.steps, "explanation": clip(&c.explanation, 400)})).collect::<Vec<_>>(),
+    }))
+}
+pub fn flashcard_result(value: Value, ideas: &[Proposition]) -> Vec<FlashcardProposal> {
+    let known: HashSet<Uuid> = ideas.iter().map(|p| p.id).collect();
+    let mut seen: HashSet<String> = ideas.iter().map(|p| normalized(&p.title)).collect();
+    value
+        .get("cards")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|card| {
+            let cue = clip(card.get("cue")?.as_str()?, 200);
+            let answer = clip(card.get("answer")?.as_str()?, 600);
+            let source_ids: Vec<Uuid> = card
+                .get("sourceIds")?
+                .as_array()?
+                .iter()
+                .filter_map(|v| v.as_str().and_then(|s| Uuid::parse_str(s).ok()))
+                .filter(|id| known.contains(id))
+                .collect::<HashSet<_>>()
+                .into_iter()
+                .collect();
+            (cue.len() >= 3
+                && !answer.is_empty()
+                && !source_ids.is_empty()
+                && seen.insert(normalized(&cue)))
+            .then_some(FlashcardProposal {
+                cue,
+                answer,
+                source_ids,
+            })
+        })
+        .take(12)
+        .collect()
+}
 pub fn summary_result(value: Value) -> Result<String> {
     let text = value
         .get("summary")
@@ -746,6 +811,24 @@ mod tests {
         assert!(summary_result(json!({"summary":"  "})).is_err());
     }
     #[test]
+    fn flashcards_cite_saved_ideas_and_skip_duplicates() {
+        let ideas = vec![idea("Momentum"), idea("Impulse")];
+        let (a, b) = (ideas[0].id, ideas[1].id);
+        let cards = flashcard_result(
+            json!({"cards":[
+                {"cue":"What is the unit of momentum?","answer":"$\\mathrm{kg\\,m/s}$","sourceIds":[a, a]},
+                {"cue":"momentum","answer":"Duplicate of a title","sourceIds":[a]},
+                {"cue":"What does impulse change?","answer":"Momentum.","sourceIds":[Uuid::new_v4()]},
+                {"cue":"What does impulse change?","answer":"Momentum: J = Δp.","sourceIds":[b]},
+                {"cue":"What does impulse change?","answer":"Repeat","sourceIds":[b]}]}),
+            &ideas,
+        );
+        assert_eq!(cards.len(), 2);
+        assert_eq!(cards[0].source_ids, vec![a]);
+        assert_eq!(cards[1].source_ids, vec![b]);
+        assert!(flashcard_input("Physics", &[], &[]).is_err());
+    }
+    #[test]
     fn every_task_schema_is_strict() {
         for task in [
             Task::RecallCheck,
@@ -754,6 +837,7 @@ mod tests {
             Task::QueryExpand,
             Task::TrajectoryPlan,
             Task::SessionSummary,
+            Task::FlashcardGenerate,
         ] {
             let schema = task.schema();
             assert_eq!(schema["additionalProperties"], false, "{}", task.name());

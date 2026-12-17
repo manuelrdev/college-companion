@@ -10,6 +10,7 @@ import {
 import { PortabilityPanel, SyncPanel } from "./TransferPanels";
 import type { Bootstrap } from "../../lib/contracts";
 import { AppearancePanel } from "../themes/AppearancePanel";
+import { CorePluginsPanel } from "./CorePluginsPanel";
 import { Modal } from "../../components/Modal";
 import { errorMessage, nativeAvailable } from "../../lib/ipc";
 import { platformName } from "../../lib/platform";
@@ -116,6 +117,13 @@ export function Settings({
         >
           Appearance & Themes
         </button>
+        <button
+          aria-pressed={tab === "plugins"}
+          disabled={busy}
+          onClick={() => setTab("plugins")}
+        >
+          Core plugins
+        </button>
       </nav>
       {tab === "portability" ? (
         <PortabilityPanel
@@ -136,6 +144,8 @@ export function Settings({
         />
       ) : tab === "appearance" ? (
         <AppearancePanel />
+      ) : tab === "plugins" ? (
+        <CorePluginsPanel />
       ) : (
         <>
           <section className="app-settings-section">
@@ -229,8 +239,8 @@ export function Settings({
                 </div>
               )}
               <small className="settings-security">
-                <ShieldCheck size={13} /> Signed updates · Private GitHub
-                repository · Checked only when you ask
+                <ShieldCheck size={13} /> Signed updates · Public GitHub
+                releases · Checked only when you ask
               </small>
             </div>
             <button

@@ -16,6 +16,10 @@ fn main() {
         ("model-settings", schemars::schema_for!(ModelSettings)),
         ("ai-settings", schemars::schema_for!(AiConfig)),
         ("session", schemars::schema_for!(Session)),
+        (
+            "session-notes",
+            schemars::schema_for!(college_companion_lib::plugins::SessionNotes),
+        ),
         ("library", schemars::schema_for!(Library)),
         ("semester", schemars::schema_for!(Semester)),
         ("app-settings", schemars::schema_for!(AppSettings)),

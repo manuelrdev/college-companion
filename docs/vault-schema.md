@@ -18,6 +18,7 @@ Profile, class, and chat session records with local revision history are impleme
     │   └── summary.md
     ├── sessions/<session-id>.json     # optional trajectory, summary, per-reply context stats
     ├── sessions/attachments/<image-id>.<png|jpg|gif|webp>
+    ├── sessions/notes/<session-id>.json  # optional Session Notes plugin (schemas/session-notes.schema.json)
     ├── memory/
     │   ├── propositions/<proposition-id>.json  # optional prerequisites (acyclic) and masteryTier
     │   ├── chains/<chain-id>.md
@@ -147,6 +148,12 @@ Current session JSON uses the shared envelope plus `classId`, `title`, nullable 
 `graph-layout.json` contains only view metadata: schema version, cluster IDs/colors, proposition-ID positions, and layout preferences. Knowledge comes from proposition/chain records. Layout loss must not lose learning content.
 
 Phase 1 creates a per-class SQLite FTS5 schema with file hash, record ID, schema version, relative path, and index status. Later hybrid retrieval adds vector embeddings keyed by source hash + chunk + embedding model/version, fused with FTS5 and graph traversal. No cloud embedding uploads are implicit. An embedding model change invalidates the corresponding derived vectors. Cache deletion or index corruption must be recoverable from vault files alone.
+
+## Core plugins (v0.12.0)
+
+- `settings.json` (library-wide, synced) gains an optional `plugins` object with five booleans: `codingQuestions`, `drawingPad`, `flashcards`, `richCodeBlocks`, `sessionNotes`. It is written only once a plugin is on, so files from earlier versions load unchanged and stay readable by them until then.
+- The permission to run code locally (`localCodeRuns`) is stored only in the device's own support-folder settings, so it never syncs or travels in a bundle.
+- `sessions/notes/<session-id>.json` holds `schemaVersion: 1`, `id` (the session id), the usual `revisionId` / `parentRevisionIds` / `writerDeviceId` envelope, `createdAt`, `updatedAt`, and `markdown` (at most 200,000 characters). Saves are revision-checked like every other record; a copy import remaps the id in both the file name and the record.
 
 ## Semester libraries (v0.5.0)
 

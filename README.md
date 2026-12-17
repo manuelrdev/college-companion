@@ -137,12 +137,25 @@ Keep the working library itself outside cloud folders; the cloud folder is only 
 | Teach    | A worked example plus a Mermaid diagram or table, then a why/how question you answer in your own words | Chi et al. 1994; Dunlosky et al. 2013         |
 | Practice | Interleaved transfer problems; you attempt first, then get feedback                                    | Rohrer & Taylor 2007                          |
 
-- **Review queue.** Every saved idea becomes an FSRS-5 card with stability, difficulty, and a due date. You rate your confidence, try to recall, reveal, then grade **Again / Hard / Good / Easy**. Confident errors come back first (hypercorrection, Butterfield & Metcalfe 2001) and chapters are interleaved.
+- **Review queue.** Every saved idea becomes an FSRS-6 card with stability, difficulty, and a due date. You rate your confidence, try to recall, reveal, then grade **Again / Hard / Good / Easy**. Confident errors come back first (hypercorrection, Butterfield & Metcalfe 2001) and chapters are interleaved.
 - **Calibration.** The queue shows how often your "Certain" answers were actually right.
 - **Study chips.** One click starts an **Interleaved retrieval drill** or a **Feynman self-explanation**.
 - **AI study help.** Check a recall attempt with AI and get a suggested rating, jump from a missed card straight into a Teach session with **Fix in chat**, save concepts the tutor extracts from an answer, auto-link ideas into reasoning chains, and pick a confidence with one click. You confirm everything before it is saved. [Details](docs/learning-science.md#ai-study-help).
 - **Images in chat.** Paste, drop, or pick a photo of handwriting, a slide, or a diagram; it goes to your Vision model.
 - **Profile picture.** Choose a photo in your profile; it is cropped to 192×192 and syncs with your library.
+- **Math in LaTeX.** The tutor writes every equation in LaTeX and the app renders it with KaTeX, in chat and on review cards.
+
+### Core plugins
+
+Optional features in **Settings → Core plugins**. All start off; each has an Enabled/Disabled status, a settings gear, and a switch. The switches sync with your library.
+
+| Plugin                  | What it adds                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Coding questions**    | A _Coding practice question_ study chip and syntax-highlighted code. Optionally, **Run locally** tests JavaScript, Python, or Rust snippets with tools already installed on your computer. Local runs are **not sandboxed** (they run with your permissions), so they need a separate per-computer permission that never syncs, plus a confirmation of the exact code every time. Each run stops after 10 seconds. |
+| **Drawing Pad**         | A canvas with pen, highlighter, eraser, undo, and clear. Draw over a question image (kept read-only) and attach the result as a PNG for your Vision model.                                                                                                                                                                                                                                                         |
+| **Flashcards (FSRS-6)** | **Generate flashcards from Knowledge graph** in the Review queue. Your configured Cheap model writes atomic fact-recall cards from your saved ideas; the ones you keep join the graph and the FSRS-6 queue. Native only, with no Anki import or export.                                                                                                                                                            |
+| **Rich code blocks**    | Renders `smiles` (chemical structures), `abc` (music notation), and `tikz` (common `\draw`/`\fill`/`\node` diagrams) blocks inside the app, with a **View source** toggle and a fallback to the source when a block can't be drawn. No network access.                                                                                                                                                             |
+| **Session Notes**       | A collapsible Markdown and LaTeX notes panel beside each session. Notes are saved in the class folder (`sessions/notes/`), sync and export with the class, are included in search, and are revision-checked so an older copy never overwrites newer notes.                                                                                                                                                         |
 
 Review cards are stored in each class and sync with it. Full write-up: [learning science](docs/learning-science.md).
 

@@ -1,3 +1,4 @@
+import { usePlugins } from "../plugins/PluginsContext";
 import { ArrowRight, Check } from "lucide-react";
 import type { Phase } from "../../lib/study-contracts";
 import type { AiStatus, Spend } from "../../lib/ai";
@@ -36,6 +37,7 @@ export function StudyChips({
   busy: boolean;
   onChoose: (text: string, phase: Phase, past?: boolean) => void;
 }) {
+  const coding = usePlugins().status.plugins.codingQuestions;
   return (
     <div className="study-chips">
       {(
@@ -82,6 +84,16 @@ export function StudyChips({
             "plan",
             false,
           ],
+          ...(coding
+            ? ([
+                [
+                  "Coding practice question",
+                  "Give me one coding practice question on what I am studying: a short problem statement, starter code in a fenced block labeled with its language (JavaScript, Python, or Rust), and a separate fenced test block in the same language that prints PASS or FAIL for each case so I can run it locally. Do not show the solution until I have attempted it.",
+                  "practice",
+                  false,
+                ],
+              ] as const)
+            : []),
         ] as const
       ).map(([label, text, phase, past]) => (
         <button
